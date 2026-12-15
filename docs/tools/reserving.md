@@ -100,3 +100,5 @@ A separate [next-year PCE review](reserving-pce-next-year.md) uses private passe
 3. **GBM:** run a challenger on the same signed paid targets and common rows, using only as-of observed information, pooled triangles and pre-cutoff tuning (including label calendar). Compare against paid CL/BF and eligible PCE on identical outcomes; test feature groups and temporal stability before describing meaningful drivers. No leaderboard claim without an actual comparable competition.
 
 The separate [historical ACT CTP PPCF test](reserving-ppcf-taylor.md) compares actually published annual finalisations and paid cash against the same paid CL factor engine. Its latest held-out cash favoured CL; the tool shows the count and cash-per-finalisation forecast errors separately.
+
+The independent [Australian motor PPCI benchmark](reserving-ppci-taylor.md) compares actual notifications and paid cash across nine fixed annual tests, with a separate 1995 holdout and an auditable count-vs-cash forecast-error bridge.
