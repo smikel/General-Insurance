@@ -14,6 +14,7 @@ from threadpoolctl import threadpool_limits
 
 from general_insurance.pricing_lab.adapters import fit_estimator
 from .cli import json_bytes
+from .european_motor_monitor import freeze, markdown, monitor
 from .model import bootstrap_delta, checked_predictions, metric, per_row_deviance
 
 
@@ -90,7 +91,9 @@ def describe_year(frame, split):
             "source_group_counts_not_used": {str(k): int(v) for k, v in frame.group.value_counts().sort_index().items()}}
 
 
-def benchmark(frame, strict=False):
+def benchmark(frame, strict=False, persistence=None):
+    if persistence is not None and not 0 <= persistence <= 1:
+        raise ValueError("Persistence must be a fraction from 0 to 1")
     tr, va, te = chronological(frame, strict=strict)
     a, w = target(tr)
     b, wv = target(va)
@@ -105,23 +108,26 @@ def benchmark(frame, strict=False):
         glm = PoissonRegressor(alpha=.001, solver="lbfgs", max_iter=400, tol=1e-7).fit(X, a, sample_weight=w)
     params = {"max_iter": 80, "max_leaf_nodes": 15, "learning_rate": .06}
     gbm = fit_estimator("gbm", "frequency", X, a, w, params)
-    del X
     mean = float(np.average(a, weights=w))
     predictors = {"constant": lambda x: np.full(x.shape[0], mean), BASE: glm.predict, "poisson_histogram_gbm": gbm.predict}
     scores, predicted, scale, val = [], {}, {}, {}
-    # Consume middle outcomes only for selection and the global calibration.
+    plans = {}
+    # Freeze development scaling, optional drift assumptions and selection before final scoring.
     for name, model in predictors.items():
         v = checked_predictions(model(V))
         v_scale = float(np.dot(b, wv) / np.dot(v, wv))
         if not 0 < v_scale < np.inf:
             raise ValueError("Positive finite development scaling factor required")
         scale[name] = v_scale
+        if persistence is not None:
+            train_ae = float(np.dot(a, w) / np.dot(checked_predictions(model(X)), w))
+            plans[name] = freeze(train_ae, v_scale, persistence)
         scores.append(score(name, "development_unscaled", b, v, wv))
         tuned = score(name, "development_scaled", b, v*scale[name], wv)
         scores.append(tuned)
         val[name] = tuned["deviance"]
     selected = min(val, key=lambda k: (val[k], k))
-    del V
+    del X, V
 
     F = features.transform(te)
     c, wf = target(te)
@@ -151,7 +157,7 @@ def benchmark(frame, strict=False):
             for k in dict.fromkeys((BASE, selected)):
                 slices.append({"age_band": label, **score(k, "final_scaled", c[ix], predicted[k][ix], wf[ix])})
 
-    return {"kind": "public EU motor single-claim-type retrospective time holdout",
+    report = {"kind": "public EU motor single-claim-type retrospective time holdout",
             "target": "num_nc, documented No Card counted claims per year of recorded policy exposure",
             "source": {"project": "CASdatasets", "revision": REVISION, "official_download": URL, "sha256": SHA},
             "cohorts": [describe_year(d, n) for n,d in zip(("train", "development", "final"), (tr, va, te))],
@@ -171,21 +177,40 @@ def benchmark(frame, strict=False):
                 f"Intervals are {REPEATS} paired policy resamples, conditional on fixed models from one held-out year; no calendar/model-selection uncertainty.",
                 "No Kaggle scores, causal direction, inflation, or inference to a current national market.",
             ]}
+    if plans:
+        report["monitoring"] = monitor((tr, va, te), selected, plans, predicted)
+    return report
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True, type=Path, help="local original CASdatasets euMTPL.rda")
     parser.add_argument("--out", type=Path, help="write aggregate JSON to a new file; default stdout")
+    parser.add_argument("--monitor-report", type=Path, help="also write an exploratory drift review to a new Markdown file")
+    parser.add_argument("--persistence", type=float, help="log-drift weight from 0 to 1 with --monitor-report (default: 0.5)")
     args = parser.parse_args(argv)
+    if any(path and not path.parent.is_dir() for path in (args.out, args.monitor_report)):
+        parser.error("Create the output directory first")
+    if args.monitor_report:
+        if args.monitor_report.exists() or (args.out and args.out.resolve() == args.monitor_report.resolve()):
+            parser.error("Monitoring report must be a separate new file")
+        if args.persistence is None:
+            args.persistence = .5
+        if not 0 <= args.persistence <= 1:
+            parser.error("Persistence must be a fraction from 0 to 1")
+    elif args.persistence is not None:
+        parser.error("Use --persistence with --monitor-report")
     if args.out and args.out.exists():
         parser.error("Output must be a new file")
     try:
         d = read_original(args.input)
         with threadpool_limits(limits=1):
-            out = benchmark(d, strict=True)
+            out = benchmark(d, strict=True, persistence=args.persistence)
         out["runtime"] = {k: version(k) for k in ("pyreadr", "scikit-learn", "numpy", "pandas")}
         result = json_bytes(out)
+        if args.monitor_report:
+            with args.monitor_report.open("xb") as destination:
+                destination.write(markdown(out).encode("utf-8"))
         if args.out:
             with args.out.open("xb") as destination:
                 destination.write(result)

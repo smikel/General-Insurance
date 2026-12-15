@@ -52,3 +52,7 @@ Start with **indications.csv** and **judgement_bridge.csv**. Bridge adjustments 
 ## What is not validated
 
 The synthetic worked example and contract tests check arithmetic, not insurer experience or predictive quality. The CAS limits-drift example in the research note uses a separately specified premium-weighted allocation; this tool reweights exact primary-limit strata by earned risk-years and does not claim to reproduce the published example. Public masked APRA aggregates cannot supply the matched, uncapped per-occurrence data needed for this test. Before operational reliance, validate local contractual terms, case development, frequency and severity on a permissioned, date-frozen matched portfolio and holdout; show a baseline, ablations, calibration and uncertainty. Do not publish restricted datasets or private review files.
+
+For a separate real-data benchmark see [APRA public liability: historical
+costs and shortfall attribution](commercial-ncpd-liability.md). This compares
+published underwriting cohorts, not the occurrence-layer engine above.

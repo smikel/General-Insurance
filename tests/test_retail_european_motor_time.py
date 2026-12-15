@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 from threadpoolctl import threadpool_limits
 
+from general_insurance.retail.european_motor_monitor import bridge, freeze, markdown, segment_totals
 from general_insurance.retail.european_motor_time import benchmark, chronological
 
 
@@ -55,6 +56,54 @@ class EuropeanMotorTimeTest(unittest.TestCase):
         data.loc[7,"exposure"] = 0
         with self.assertRaisesRegex(ValueError, "Exposure"):
             chronological(data)
+
+
+class EuropeanMotorMonitorTest(unittest.TestCase):
+    def test_final_mix_and_labels_cannot_change_decision(self):
+        d = fixture()
+        final = d.year.eq(9)
+        with threadpool_limits(limits=1):
+            run = benchmark(d, persistence=.5)
+            d.loc[final, "num_nc"] *= 2
+            revised = benchmark(d, persistence=.5)["monitoring"]
+            d.loc[final, "age"] = 29
+            d.loc[final, "exposure"] *= .8
+            shifted = benchmark(d, persistence=.5)["monitoring"]
+        initial = run["monitoring"]
+        for other in (revised, shifted):
+            for key in ("selected_before_assessment", "frozen_plans"):
+                self.assertEqual(initial[key], other[key])
+        for old, new in zip(initial["assessment"], revised["assessment"]):
+            self.assertAlmostEqual(old["expected_total"], new["expected_total"])
+            self.assertAlmostEqual(2 * old["actual_total"], new["actual_total"])
+            self.assertAlmostEqual(old["bias_over_actual"], 1 / old["actual_expected"] - 1)
+        for row in initial["assessment"]:
+            baseline = next(r for r in run["metrics"] if r["stage"] == "final_scaled" and r["model"] == row["model"])
+            factor = initial["frozen_plans"][row["model"]]["factor_on_development_scaled"]
+            self.assertAlmostEqual(row["expected_total"], baseline["expected_total"] *
+                                   (factor if row["basis"] == "overlay" else 1.))
+        self.assertIn("Exploratory", markdown(run))
+
+    def test_symmetric_movement_and_unmatched(self):
+        left = {("A",): (100, 1), ("B",): (100, 5)}
+        both = bridge(left, {("A",): (50, 1), ("B",): (150, 9)})
+        self.assertAlmostEqual(both["frequency_change"], .02)
+        self.assertAlmostEqual(both["claim_parts"]["mix"], 2.)
+        self.assertAlmostEqual(both["claim_parts"]["within"], 2.)
+        replacement = bridge(left, {("C",): (300, 7)})
+        self.assertAlmostEqual(replacement["claim_parts"]["volume"], 3.)
+        self.assertAlmostEqual(replacement["claim_parts"]["entry_exit"], -2.)
+        self.assertIsNone(replacement["cells"][0]["current_rate"])
+        self.assertIsNone(replacement["cells"][-1]["prior_rate"])
+
+    def test_earned_distribution_and_weight(self):
+        d = pd.DataFrame({"exposure": [.25, .5, .75, .9, 1.], "num_nc": [1, 2, 0, 4, 5]})
+        self.assertEqual(len(segment_totals(d, True)), 5)
+        self.assertAlmostEqual(freeze(.8, .2, .5)["factor_on_development_scaled"], .5)
+        self.assertEqual(freeze(.8, .2, 0.)["factor_on_development_scaled"], 1.)
+        for weight in (-1., 1.2, float("nan")):
+            with self.assertRaises(ValueError):
+                freeze(1., .2, weight)
 
 
 if __name__ == "__main__":

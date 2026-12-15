@@ -79,3 +79,58 @@ to prefer GBM here. Development scaling reduced GBM's test predicted total
 from 16,077 to 11,962, but 10,015 claims were observed, so it did not fix
 portfolio drift. The benchmark cannot tell whether the observed decline
 reflects risk, portfolio mix, source claims maturation, or some combination.
+
+## Monitor next-year bias and review an actuarial trend assumption
+
+With the same setup and pinned file, run once from the repository root:
+
+```powershell
+& $py -m general_insurance.retail.european_motor_time --input .\data\euMTPL.rda --out .\runs\eu-audit.json --monitor-report .\runs\eu-review.md
+```
+
+Open **eu-review.md** for the bias, mix and trend review. The JSON keeps
+the original benchmark plus `monitoring`: the earlier assumptions, both
+forecasts on identical exposure, and all cell-level sums and contributions.
+Both outputs must be new files. Omitting `--monitor-report` preserves the
+original benchmark. This is a retrospective **exploratory** replay. Year 9
+had already been inspected; the scenario is not independently validated.
+
+**Decision rule.** For each year-7 fit, calculate the raw ratio A/E as total
+observed claims divided by the exposure-weighted expected count. Lagged
+calibration uses year 8 A/E as before. Before scoring year 9, multiply
+that calibration by `(AE8 / AE7) ** persistence`. The default 0.5 carries
+forward half of one observed log change as a judgement scenario, not an
+estimated optimum. Set `--persistence` from 0 (no further change) to 1
+(repeat the full log move) with a rationale fixed before evaluating a new
+year. Do not search weights against year 9. This adjusts the overall level
+only, not individual relativities. The year-8 model choice is unchanged.
+
+**Read the bias against observed counts**, not against the forecast. The
+selected GBM expected 11,962.3 claims against 10,015 observed (+19.44%).
+The earlier-only illustrative 0.86257 multiplier gives 10,318.3 (+3.03%).
+The GLM moved from +19.16% to +2.81%. A smaller replay error does not
+validate the overlay or establish a winner.
+
+**What moved?** Let `s` be a segment's share of earned exposure and `r`
+its claims per earned year. The mix contribution is change in `s` times
+mean `r`; the within contribution is change in `r` times mean `s`.
+For cells present only once, put the signed observed contribution in
+entry/exit instead of inferring an absent rate. Multiply each contribution
+by current exposure and add the change in exposure volume at the old
+overall rate. The resulting effects must reconcile to the claim-count
+change. Sparse cells remain in the sums; do not interpret them separately.
+
+| Year 8 → 9 observed NC change | Volume | Mix | Within | Entry/exit | Total |
+|---|---:|---:|---:|---:|---:|
+| Age band × use × category × fuel | +220.27 | +38.26 | −1,928.53 | +2.00 | −1,668 |
+| Fraction of year earned | +220.27 | −58.33 | −1,829.94 | 0 | −1,668 |
+
+These are **alternative breakdowns**, not additive and not an attribution
+of forecast error. Frequency fell in each of the five largest earlier
+risk cells and all five earned-duration groups. The latter are a hindsight
+diagnostic, never a model input. Other count series (`num_cg`, `num_cd`,
+`num_fcg` as spelled in the pinned file) rose per earned year. Never sum
+them into a purported unique-claim total. Check claim coding and maturity
+before treating a No Card decline as a general risk improvement. Remaining
+within-cell movement may include unmeasured mix. Freeze the model and
+assumption for an independent later period before any adoption.

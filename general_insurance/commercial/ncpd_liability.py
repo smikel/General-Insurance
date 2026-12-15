@@ -12,6 +12,7 @@ from pathlib import Path
 import sys
 from zipfile import ZipFile
 
+from general_insurance.commercial.ncpd_drift import diagnose
 from general_insurance.ncpd_count_reserving.source import PIN as CLAIMS_SHA256, SOURCE as CLAIMS_URL, numeric
 
 POLICY_URL = "https://www.apra.gov.au/system/files/2026-07/Policy%20Reports%20Masked%20December%202024.zip"
@@ -47,6 +48,8 @@ class Cell:
     values: list = field(default_factory=list)  # weighted risk or incremental case incurred
     premium: list = field(default_factory=list)
     reported: list = field(default_factory=list)
+    payments: list = field(default_factory=list)
+    payments_incomplete: bool = False
     cost_incomplete: bool = False
     count_incomplete: bool = False
 
@@ -61,6 +64,7 @@ class Cohort:
     premium: float
     incurred: float
     reports: int | None
+    paid: float | None = None
 
     @property
     def group(self):
@@ -77,7 +81,7 @@ def aggregate(rows, role):
         if role == "policy":
             prod, line, band, occupation, risk, _, gep, _ = r[2:]
         else:
-            _, event, _, prod, line, band, occupation, count, _, _, incurred = r[2:]
+            _, event, _, prod, line, band, occupation, count, _, paid, incurred = r[2:]
         exact_origin = type(uw) is int and period in REPORT_YEARS.get(uw, ())
         if not exact_origin and uw not in MASKED:
             continue
@@ -111,6 +115,11 @@ def aggregate(rows, role):
             else:
                 aggregate_cell.values.append(incurred)
                 audit["signed_negative_incurred_rows"] += incurred < 0
+            if numeric(paid):
+                aggregate_cell.payments.append(paid)
+            else:
+                aggregate_cell.payments_incomplete = True
+                audit["unavailable_payments_rows"] += 1
             if not numeric(count) or count < 0 or int(count) != count:
                 aggregate_cell.count_incomplete = True
                 audit["unavailable_count_rows"] += 1
@@ -141,6 +150,14 @@ def load(path, role):
             book.close()
 
 
+def eligible_policy(year, cell):
+    """Apply the policy denominator rules independently of claims availability."""
+    if cell is None or cell.cost_incomplete or cell.periods != REPORT_YEARS[year]:
+        return None
+    risk, premium = math.fsum(cell.values), math.fsum(cell.premium)
+    return (risk, premium) if risk >= MIN_RISK and premium > 0 else None
+
+
 def match(policy, claims):
     cohorts = []
     audit = defaultdict(Counter)
@@ -148,11 +165,10 @@ def match(policy, claims):
         y, *labels = key
         left, right = policy.get(key), claims.get(key)
         counts = audit[y]
-        if left is not None and not left.cost_incomplete and left.periods == REPORT_YEARS[y]:
-            risk = math.fsum(left.values)
-            if risk >= MIN_RISK and math.fsum(left.premium) > 0:
-                counts["known_eligible_policy_cells"] += 1
-                counts["known_eligible_policy_weighted_risk"] += risk
+        eligible = eligible_policy(y, left)
+        if eligible is not None:
+            counts["known_eligible_policy_cells"] += 1
+            counts["known_eligible_policy_weighted_risk"] += eligible[0]
         if left is None:
             counts["claim_only_cells"] += 1
         elif right is None:
@@ -161,15 +177,14 @@ def match(policy, claims):
             counts["missing_measure_cells"] += 1
         elif left.periods != REPORT_YEARS[y]:
             counts["partial_policy_period_cells"] += 1
+        elif eligible is None:
+            counts["thin_or_nonpositive_exposure_cells"] += 1
         else:
-            risk = math.fsum(left.values)
-            premium = math.fsum(left.premium)
-            if risk < MIN_RISK or premium <= 0:
-                counts["thin_or_nonpositive_exposure_cells"] += 1
-                continue
+            risk, premium = eligible
             reports = None if right.count_incomplete else sum(right.reported)
             incurred = math.fsum(right.values)
-            cohorts.append(Cohort(y, *labels, risk, premium, incurred, reports))
+            paid = None if right.payments_incomplete or not right.payments else math.fsum(right.payments)
+            cohorts.append(Cohort(y, *labels, risk, premium, incurred, reports, paid))
             counts["paired_cells"] += 1
             counts["paired_weighted_risk"] += risk
             counts["paired_with_available_report_count"] += reports is not None
@@ -264,8 +279,13 @@ def run(policy_path, claims_path, out):
                 raise ValueError(f"No matched published records for {p} in {y}")
             scores[f"{p}_{y}"] = score(subset)
     scores["paired_all"] = score(test)
-    outputs = {"test_cells.csv": csv_text(test), "fit_support.csv": csv_text(fits)}
+    eligible = {k: pair for k, cell in policy.items()
+                if (pair := eligible_policy(k[0], cell)) is not None}
+    diagnostics, bridge = diagnose(cohorts, eligible, base, selected, YEARS, scores)
+    outputs = {"test_cells.csv": csv_text(test), "fit_support.csv": csv_text(fits),
+               "shortfall_bridge.csv": csv_text(bridge)}
     report = {
+        "retrospective_diagnostics": diagnostics,
         "underwriting_years": YEARS, "reporting_year_age_window": "UW+0 to UW+3 inclusive",
         "policy_audit": dict(policy_audit), "claims_audit": dict(claims_audit), "join_audit": join_audit,
         "sources": {k: {"url": v[0], "sha256": v[1], "workbook": v[2]} for k, v in SOURCES.items()},
@@ -301,7 +321,7 @@ def main(argv=None):
     except (OSError, ValueError) as exc:
         print(f"APRA liability: {exc}", file=sys.stderr)
         return 2
-    print("APRA matched cohort comparison written; see result.json and test_cells.csv")
+    print("APRA matched cohort comparison written; see result.json, test_cells.csv and shortfall_bridge.csv")
     return 0
 
 

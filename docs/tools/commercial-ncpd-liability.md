@@ -83,3 +83,81 @@ A$178.03m, −35.04%). In the publication windows the audit logged 8,696
 potentially scope-compatible claim rows with unresolved underwriting year;
 none was assigned to a particular cohort. Report denominator shares describe
 only known named positively exposed policy cells, not total market coverage.
+
+## Where the A$80.42m shortfall sits
+
+The same command now also writes `shortfall_bridge.csv` and
+`result.json → retrospective_diagnostics`. This is **post-score attribution on
+already inspected data**, not another holdout. Neither the original forecasts
+nor the set of scored cells changes. Positive dollar gaps indicate
+underprediction (the opposite sign convention to percentage bias above).
+
+The three largest gaps in **both years** were in the A$10m-or-more limit band:
+personal and household goods retailing, motor vehicle retailing and services,
+and accommodation, cafés and restaurants. Together these six cells contributed
++A$92.53m; the other 83 cells offset A$12.11m. This concentration was found
+after looking at the outcomes. Do not remove these groups or fit a surcharge
+to them.
+
+| Contribution to actual less credibility prediction (A$m) | 2020 | 2021 | Combined |
+|---|---:|---:|---:|
+| Selecting historical groups that also have supported test observations | −2.61 | −1.60 | −4.21 |
+| Changing the relative weights of these groups | +7.82 | +17.74 | +25.56 |
+| Within-group change in paid costs | +11.79 | +13.22 | +25.01 |
+| Within-group change in case-estimate movements | +28.55 | +30.75 | +59.30 |
+| Insufficient fitting support: actual less pooled | +1.44 | +0.51 | +1.94 |
+| No fitting history: actual less pooled | 0.00 | −11.58 | −11.58 |
+| Subtract the uplift already included in credibility predictions | −2.61 | −13.00 | −15.60 |
+| **Total** | **+44.38** | **+36.04** | **+80.42** |
+
+Totals use unrounded values. The bridge checks each cell, each year and
+the combined total against the original predictions and observed gross
+incurred. It separates payments from revisions to outstanding claims, **not**
+inflation from changing case practice, severity, frequency or mix within
+a published group. APRA's [definitions of incurred and
+payments](https://www.apra.gov.au/national-claims-and-policies-database-ncpd-explanatory-notes)
+exclude IBNR and IBNER from the measure.
+
+### Reproduce the calculation
+
+For each test year, let **S** be the groups observed that year qualifying
+for a segment prediction under the unchanged fitting rules. For a test cell
+in **S**, use its current weighted exposure **w**, historical pooled rate
+**b**, historical rate restricted to **S** (**s**, weighted by historical
+exposure), and the raw historical rate of its own group **h**. All three
+rates use fitting years only. The set **S** is retrospective; it cannot be used
+as an inception feature.
+
+1. Start with the pooled dollar prediction. Add `w × (s − b)` for the
+   historical support change and `w × (h − s)` for the mix change. This
+   standardises historical costs to the observed test exposures.
+2. Add current paid less `w × historical paid per risk`, and the corresponding
+   difference for case movement (incurred minus paid). If a payment is
+   missing on either side, keep the **full** incurred difference in
+   `within_unsplit_aud` rather than treating missing payments as zero.
+3. For cells outside **S**, use actual incurred less the pooled prediction
+   only. Distinguish a group that failed support thresholds from one
+   completely absent in the fit. Finally add pooled less credibility
+   prediction to express the shortfall relative to the challenger.
+
+The two views below are **cuts of the same data**, not further contributions.
+
+- **Selection:** `eligible_policy_by_year_and_limit` compares named, eligible
+  policy exposures and earned premiums before conditioning on a matching
+  claims cell. In 2020 none of 152,908 eligible weighted risks in the
+  A$0–5m band matched. In 2021 158,118 of 163,357 matched. Missing claims
+  are not zero; the impact of nonpublication on loss costs is unidentified.
+  [APRA warns that masking can differ between datasets](https://www.apra.gov.au/news-and-publications/national-claims-and-policies-database-statistics).
+- **Count reliability:** `shortfall → paired_all → by_new_report_count_status`
+  shows +A$87.78m across 12 cells where the new-report count fails the
+  event-year check, +A$6.17m across 47 cells with a positive usable count,
+  and −A$13.53m across 30 cells with zero visible new reports. All six largest
+  contributors above are in the first bucket. The flag identifies where
+  a frequency/severity interpretation is unsafe, not the reason for the gap.
+
+**Decision:** keep the challenger unpromoted. A genuinely new test at this
+maturity needs the 2022 underwriting cohort through reporting year 2025,
+not in the pinned December 2024 release. Freeze the forecast rule before
+examining those outcomes, preserve the input vintage, and check historical
+revisions separately. A fresh aggregate cohort still would not validate
+individual policy rates.
