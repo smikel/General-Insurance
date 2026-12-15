@@ -75,6 +75,53 @@ $old = '.\runs\stats-oecd-panel'
 py -m general_insurance.statistics --oecd-csv "$old\raw-oecd.csv" --panel-penetration-csv "$old\raw-oecd-pen-panel.csv" --panel-density-csv "$old\raw-oecd-density-panel.csv" --out .\runs\stats-oecd-replay
 ~~~
 
+## See whether paid claims grew faster than premiums
+
+~~~powershell
+py -m general_insurance.statistics --oecd-claims --apra --out .\runs\stats-claims
+~~~
+
+Add `--oecd-claims` with or without `--apra` or the existing `--oecd-panel`.
+`oecd-claims-premiums.csv` shows each jurisdiction's earlier and later gross
+paid claims and gross written premiums in **millions of national currency**,
+nominal changes, and the difference between the growth rates (percentage
+points). Open `summary.md` for the comparison, and `report.json` for period
+endpoints, source rows, explicit missingness and provenance.
+
+In the verified 2024→2025 reference-year release, both changes are available
+for **9 of 14 selected jurisdictions**. In Australia, on June year-ends,
+paid claims increased **18.15%** (A$37.18bn to A$43.92bn) and gross written
+premiums increased **6.14%** (A$66.20bn to A$70.26bn). The difference was
+**+12.01 percentage points**. Germany separately shows +2.76% paid claims
+and +7.22% gross written premiums on December year-ends. Japan's 2025 label
+ends in March 2026. US direct claims have no numeric national-currency
+source row in either year. The tool does not substitute US total-business
+claims or another currency. Canada, Denmark, New Zealand and the UK also
+lack at least one endpoint needed for the paired comparison.
+
+Each movement uses the same OECD measure and scope on both dates, with
+no exchange rate or CPI adjustment. The gap is descriptive, not a
+loss/combined ratio, claims severity, causal claims inflation, or a rate
+indication. Paid claims can reflect settlement timing, catastrophe activity,
+mix and claims on prior business. Gross written premiums are not matched
+to the same claim incidents. The **APRA card remains independent**:
+quarterly AASB 17 service revenue is neither OECD gross written premium
+nor a denominator for paid claims.
+
+Replay the reviewed extraction offline (paths relative to the repository):
+
+~~~powershell
+$old = '.\runs\stats-claims'
+py -m general_insurance.statistics --oecd-csv "$old\raw-oecd.csv" --oecd-claims-csv "$old\raw-oecd-claims.csv" --apra-xlsx "$old\raw-apra.xlsx" --out .\runs\stats-claims-replay
+~~~
+
+The new source validates and pins the full **44-row** official selection,
+including scope, national currency, unit multiplier and flags. An upstream
+revision returns partial coverage without altering the other requested panels.
+Expected observation gaps in that release remain visible without turning a
+successful retrieval into an error. Read the [source method and comparison
+limits](../research/industry-statistics.md#direct-non-life-paid-claims-and-written-premium-growth).
+
 ## Read the results
 
 - **summary.md**: three-country comparison with percentage-point changes, visible coverage warnings, and optional APRA control. It is descriptive: no causal drivers, no claim-frequency calculation, no estimate of insured people. Explicit reviewed breaks or changed scopes suppress the cross-period comparison, while published levels remain visible.

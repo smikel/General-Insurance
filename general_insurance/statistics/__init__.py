@@ -81,7 +81,10 @@ def utc_stamp():
 
 
 def source_url(source):
+    from . import claims
     from .panel import TABLES
+    if source == claims.SOURCE:
+        return claims.URL
     if source in TABLES:
         return TABLES[source].url
     if source == "oecd":
@@ -287,7 +290,9 @@ def map_view(records, items, as_of: str):
         if row is None:
             raise ValueError(f"Override {rule.id}: target observation not found")
         period = row["period"]
-        if len(period) == 4:
+        if row.get("period_start") and row.get("period_end"):
+            period_start, period_end = row["period_start"], row["period_end"]
+        elif len(period) == 4:
             period_start, period_end = period + "-01-01", period + "-12-31"
         else:
             end = date.fromisoformat(period)
@@ -349,6 +354,7 @@ def revisions(records, previous):
 
 
 def assemble(artifacts, errors=(), mapping=None, previous=None, as_of=None):
+    from . import claims
     from .panel import TABLES, compare, parse_panel
 
     as_of = as_of or datetime.now(timezone.utc).date().isoformat()
@@ -358,7 +364,10 @@ def assemble(artifacts, errors=(), mapping=None, previous=None, as_of=None):
         manifest = item.manifest()
         sources.append(manifest)
         try:
-            if item.source in TABLES:
+            if item.source == claims.SOURCE:
+                records.extend(claims.parse(item))
+                manifest["reviewed_canonical_sha256"] = claims.SHA
+            elif item.source in TABLES:
                 records.extend(parse_panel(item))
                 manifest["reviewed_canonical_sha256"] = TABLES[item.source].canonical_sha256
             else:
@@ -378,10 +387,12 @@ def assemble(artifacts, errors=(), mapping=None, previous=None, as_of=None):
     if before != after:
         raise ValueError("Reviewed mappings changed native value reconciliation")
     panel = compare(mapped)
+    claims_view = claims.compare(mapped)
     if panel is not None and panel["numeric_coverage_aligned"] is False:
         issues.append("OECD panel: published numeric coverage disagrees across the pinned measures")
     return {"format_version": 1, "outcome": "partial" if issues else "complete",
             **({"oecd_panel": panel} if panel is not None else {}),
+            **({"oecd_claims": claims_view} if claims_view is not None else {}),
             "issues": issues, "sources": sources, "missing_oecd_keys": missing,
             "observations": records, "comparison_view": mapped, "mapping": meta,
             "mapping_as_of": as_of, "override_audit": audit,
@@ -422,7 +433,9 @@ def render_markdown(report):
                   f"({len(apra)} validated quarters).",
                   "Definition mismatch: not OECD premiums/GDP. No splice or ratio derived."]
     from .panel import markdown
+    from . import claims
     lines += markdown(report.get("oecd_panel"))
+    lines += claims.markdown(report.get("oecd_claims"))
     if report["issues"]:
         lines += ["", "## Coverage issues", ""] + [f"- {i}" for i in report["issues"]]
     lines += ["", "## Audit", "",

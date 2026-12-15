@@ -8,6 +8,7 @@ import pathlib
 import sys
 
 from . import assemble, download, local_artifact, render_markdown
+from . import claims
 from .panel import DENS, PEN
 
 
@@ -17,6 +18,8 @@ def parser():
     cli.add_argument("--oecd-panel", action="store_true", help="add pinned 2015–2025 OECD non-life penetration and density")
     cli.add_argument("--panel-penetration-csv", type=pathlib.Path, help="use a local verified panel penetration export")
     cli.add_argument("--panel-density-csv", type=pathlib.Path, help="use a local verified panel density export")
+    cli.add_argument("--oecd-claims", action="store_true", help="add the reviewed OECD paid-claims and written-premium growth comparison")
+    cli.add_argument("--oecd-claims-csv", type=pathlib.Path, help="use a local copy of the reviewed OECD claims and premiums export")
     apra = cli.add_mutually_exclusive_group()
     apra.add_argument("--apra", action="store_true", help="download and verify the pinned APRA release")
     apra.add_argument("--apra-xlsx", type=pathlib.Path, help="verify a local copy of that APRA release")
@@ -65,6 +68,8 @@ def main(argv=None):
         requests = [("oecd", args.oecd_csv)]
         if args.oecd_panel or args.panel_penetration_csv or args.panel_density_csv:
             requests += [(PEN.kind, args.panel_penetration_csv), (DENS.kind, args.panel_density_csv)]
+        if args.oecd_claims or args.oecd_claims_csv:
+            requests.append((claims.SOURCE, args.oecd_claims_csv))
         if args.apra or args.apra_xlsx:
             requests.append(("apra", args.apra_xlsx))
         for source, path in requests:
@@ -89,12 +94,15 @@ def main(argv=None):
             for name, view in (("published", "observations"), ("reviewed", "comparison_view")):
                 with (args.out / f"{name}.csv").open("w", encoding="utf-8", newline="") as handle:
                     write_rows(handle, result[view])
-            if panel := result.get("oecd_panel"):
-                rows = panel["data"]
-                with (args.out / "oecd-peer-panel.csv").open("w", encoding="utf-8", newline="") as handle:
-                    writer = csv.DictWriter(handle, fieldnames=tuple(rows[0]))
-                    writer.writeheader()
-                    writer.writerows(rows)
+            for view_name, file_name in (("oecd_panel", "oecd-peer-panel.csv"),
+                                         ("oecd_claims", "oecd-claims-premiums.csv")):
+                if view := result.get(view_name):
+                    rows = view["data"]
+                    with (args.out / file_name).open("w", encoding="utf-8", newline="") as handle:
+                        writer = csv.DictWriter(handle, fieldnames=tuple(rows[0]))
+                        writer.writeheader()
+                        writer.writerows({**row, "source_keys": ";".join(row["source_keys"])}
+                                         if "source_keys" in row else row for row in rows)
             (args.out / "summary.md").write_text(render_markdown(result), encoding="utf-8")
             print(f"{result['outcome']}: {len(result['observations'])} rows; see summary.md and report.json")
         return 0 if result["outcome"] == "complete" else 1
