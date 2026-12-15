@@ -58,3 +58,5 @@ Run logic tests with `python -m unittest discover -s tests -p "test_retail*.py"`
 ## Published-model reproduction
 
 The [Noll frequency replication guide](../research/retail-noll-frequency-reproduction.md) uses the historical paper split and scale. It is separate from this workflow’s held-out audit and from Kaggle.
+
+For an independent real chronological count holdout, see [European motor No Card frequency](retail-european-motor-time.md). Its three calendar cohorts are separate from all French results.
