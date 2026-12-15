@@ -59,7 +59,7 @@ Download the modern aggregate XLSX linked above, verify ZIP/XLSX signature, and 
 | Other scope dimensions | Blank |
 | Value | 19866000000 |
 
-Require one and only one full-scope row. Preserve Sep 2026 observation date and Nov 2026 publication date separately. The control is an APRA flow, not annualised here. Confirm accumulation basis and period length in workbook notes before summing to calendar or insurer fiscal year. Jun 2023 legacy and Sep 2023 current series must remain distinguishable. A different file hash means a new vintage: resolve changes and rebaseline deliberately, not fail a valid newer release against an obsolete value or silently overwrite it.
+Require one and only one full-scope row. Preserve Sep 2026 observation date and Nov 2026 publication date separately. The control is **AUD, a discrete quarter ended 30 September 2026**, not an annual or YTD value. [APRA's quarterly-publication methodology](https://www.apra.gov.au/consultation-enhancements-apras-quarterly-insurance-publication-suite-consultation-paper) explains that insurer submissions are YTD but APRA publishes discrete quarters for flow items; the workbook Notes state that both AUD transactions and AUD equivalents of foreign-currency transactions are included. Do not difference the published flows again. The same key has 12 quarters, 31 December 2023 through 30 September 2026, in the pinned workbook; September 2023 has no flow for this key. Annual aggregates require four complete applicable quarters, on the same scope and regime; do not assume all underlying insurers share a fiscal year. Jun 2023 legacy and Sep 2023 current series must remain distinguishable. A different file hash means a new vintage: resolve changes and rebaseline deliberately, not fail a valid newer release against an obsolete value or silently overwrite it.
 
 ### EIOPA additional sample and combined-ratio locations
 
@@ -83,6 +83,12 @@ The OECD's published combined ratio appears in [2026 report chapter 2 / Figure 2
 | Business dimensions | Geography and type of geography (reporting, risk, aggregate); undertaking, consolidation, ownership, direct/assumed, gross/net, coverage/perimeter notes; original line code and mapping version. |
 | Period and metric | Original reporting period and exact start/end where defined; period/fiscal basis and stock/flow/YTD; accounting regime; measure, basis (e.g. written/earned or paid/incurred), raw value/status, currency, unit, multiplier, precision and normalised value. |
 | Derived facts | Formula ID, source row references, conversion-factor source and period, comparability class, quality flag/reason and scope match result. |
+
+### Human judgement and driver checks
+
+Treat every raw published observation and source vintage as immutable. Maintain a separate, reviewable crosswalk override register with a typed scope, basis, taxonomy or break decision; source key and validity window; original and proposed mapping; reason and evidence link; recording date, reviewer/approval role and supersession/version. An override changes the comparison or classification view, not the original observation. Retain as-published, latest-vintage, and explicitly selected mapped views.
+
+For every override or derived series, show before/after perimeter, raw versus aligned observation counts and native-unit sums, with missing rows explicitly identified before doing FX or CPI transforms. Test FX/deflator conversion and units separately. Reconcile revisions as a distinct bridge between vintages. Chart the published series with visible reporting breaks, and the aligned series only where evidence supports it. Separate like-for-like movement from explicitly identifiable scope, FX, inflation and revision effects; any remaining unexplained movement is a residual, not a causal driver. Do not hide outliers or gaps silently.
 
 ## First pipeline: acceptance contract, not yet implemented
 
