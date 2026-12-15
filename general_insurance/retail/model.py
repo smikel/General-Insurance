@@ -123,16 +123,23 @@ def calibration(frame, predicted):
     return result
 
 
+SPLIT_NAMES = ("train", "development", "final")
+
+
+def split_counts(split_frames):
+    return [
+        dict(split=label, policies=len(x), exposure=x["Exposure"].sum(), reported_claims=x["ClaimNb"].sum(),
+             paired_policies=int(x["loss_eligible"].sum()), paired_exposure=x.loc[x["loss_eligible"], "Exposure"].sum())
+        for label, x in zip(SPLIT_NAMES, split_frames)
+    ]
+
+
 def evaluate(joined, seed):
     train, development, final = partitions(joined, seed)
     assert set(train["IDpol"]).isdisjoint(development["IDpol"]) and set(train["IDpol"]).isdisjoint(final["IDpol"])
     assert set(development["IDpol"]).isdisjoint(final["IDpol"])
     loss_train, loss_dev, loss_final = [x.loc[x["loss_eligible"]].copy() for x in (train, development, final)]
-    cut_counts = [
-        dict(split=label, policies=len(x), exposure=x["Exposure"].sum(), reported_claims=x["ClaimNb"].sum(),
-             paired_policies=int(x["loss_eligible"].sum()), paired_exposure=x.loc[x["loss_eligible"], "Exposure"].sum())
-        for label, x in zip(("train", "development", "final"), (train, development, final))
-    ]
+    cut_counts = split_counts((train, development, final))
     for cut in (train, development, final, loss_train, loss_dev, loss_final):
         if cut.empty or not cut["ClaimNb"].gt(0).any():
             raise ValueError("All public splits require exposure and positive counts")

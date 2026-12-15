@@ -1,4 +1,4 @@
-"""Run the pinned Commercial Auto finite-horizon reserving benchmark."""
+"""Run the pinned Commercial Auto reserving baseline or rolling benchmark."""
 import argparse
 import csv
 import hashlib
@@ -15,6 +15,8 @@ from urllib.request import urlopen
 from .core import (AS_OF, RELEASE, SHA, SOURCE_UNIT, URL, digest, fit, freeze, matched_metrics,
                    parse, score_backtest)
 from .judgement import JUDGEMENT, overlays, selection
+from .rolling import BOOTSTRAP_DRAWS, CUTOFFS, ENDPOINT, rolling_fold
+from .pce import ACCOUNTING, PCE_METHOD, SCHEDULE_P, SOURCE_BASIS
 
 SCHEMA = "gi-reserving-research-v1"
 DRIVER_EVIDENCE = [
@@ -139,19 +141,72 @@ def immutable_write(target, outputs):
             shutil.rmtree(temp)
 
 
+def run_rolling(raw, out, revision):
+    if digest(raw) != SHA:
+        raise ValueError("Unrecognized Commercial Auto source bytes")
+    grouped = parse(raw)
+    tables = {}
+    for cutoff in CUTOFFS:
+        fold = rolling_fold(grouped, cutoff, enable_pce=True)
+        for key, rows in fold.items():
+            tables.setdefault(key, []).extend(dict(cutoff=f"{cutoff}-12-31", **row) for row in rows)
+    if not all(any(row["cutoff"] == f"{year}-12-31" for row in tables["matched_metrics"])
+               for year in CUTOFFS):
+        raise ValueError("At least one rolling cutoff had no comparable held-out rows")
+    manifest = {
+        "schema": "gi-reserving-rolling-v2", "code_revision": revision, "release": RELEASE,
+        "source_uri": URL, "source_sha256": digest(raw), "source_bytes": len(raw), "unit": SOURCE_UNIT,
+        "cutoffs": [f"{y}-12-31" for y in CUTOFFS], "endpoint_lag": ENDPOINT, "bootstrap_draws": BOOTSTRAP_DRAWS,
+        "basis": "cumulative, net of reinsurance, losses and allocated expense",
+        "fit_mask": "calendar <= cutoff; fit inclusion requires complete visible triangle only",
+        "score_mask": "calendar > cutoff; missing targets audited, never zero-filled",
+        "prior": "all visible age-7 peer cumulative loss divided by positive net earned premium, leave one entity out",
+        "compared_units": "same entity, origin, cutoff and target; folds not pooled or treated as independent",
+        "uncertainty": "paired entity resampling, fixed models within each fold; conditional sensitivity, not process or reserve intervals",
+        "pce": {"mode": "nominal finite-horizon payment proxy, no inflation, discount or additional unreported allowance",
+                "source_accounting_basis": SOURCE_BASIS,
+                "accounting_definition": ACCOUNTING, "source_field_definitions": SCHEDULE_P,
+                "method_reference": PCE_METHOD,
+                "selection": "pooled opening-case-weighted factors, leave-one-entity-out, at least two eligible peers",
+                "eligibility": "positive opening case, nonnegative closing case for factor pairs, signed paid movements retained; no clipping"},
+        "use_limit": "single retrospective data release; not an as-reported vintage, Kaggle entry or estimate of true ultimate",
+    }
+    empty_fields = {
+        "method_exclusions": ("cutoff", "entity", "origin", "model", "reason"),
+        "target_exclusions": ("cutoff", "entity", "origin", "lag_at_cutoff", "model", "target", "reason")
+    }
+    outputs = {name + ".csv": csv_bytes(rows, empty_fields.get(name)) for name, rows in tables.items()}
+    outputs["run_manifest.json"] = json_bytes(manifest)
+    outputs["REPORT.md"] = (
+        "# Rolling reserving benchmark\n\n"
+        "Compare CL and BF across four cutoffs; add PCE to common paid targets only. "
+        "Age 7 is a finite proxy; next-year results cover only origins immature at age 7. "
+        "Failures to fit and missing outcomes are separate. Use the paired sensitivity table to compare "
+        "the methods without averaging across overlapping folds. No judgement overlay was scored.\n"
+    ).encode()
+    target = out / "rolling" / digest(outputs["run_manifest.json"])
+    immutable_write(target, outputs)
+    return target
+
+
 def args_for(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, help="Local unchanged CAS Commercial Auto CSV; omit to download")
     parser.add_argument("--as-of", choices=[AS_OF], default=AS_OF)
     parser.add_argument("--out", type=Path, required=True, help="Folder for immutable baseline and selection runs")
+    parser.add_argument("--rolling", action="store_true",
+                        help="Compare 2004–2007 cutoffs at fixed age 7; no selection overlay")
     parser.add_argument("--judgements", type=Path, help="Optional local CSV using the generated template")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.rolling and args.judgements:
+        parser.error("--rolling scores an unaltered research benchmark; omit --judgements")
+    return args
 
 
 def code_digest():
     package = Path(__file__).parent
     sha = hashlib.sha256()
-    for name in ("__main__.py", "core.py", "judgement.py"):
+    for name in ("__main__.py", "core.py", "judgement.py", "rolling.py", "pce.py"):
         sha.update(name.encode())
         sha.update((package / name).read_bytes())
     return sha.hexdigest()
@@ -199,6 +254,10 @@ def run(args, revision=None):
 def main(argv=None):
     args = args_for(argv)
     try:
+        if args.rolling:
+            rolling = run_rolling(source_bytes(args.input), args.out, code_digest())
+            print(f"Rolling benchmark: {rolling}")
+            return 0
         base, selected = run(args)
     except (ValueError, OSError, URLError, csv.Error) as exc:
         print(f"Reserving benchmark stopped: {exc}", file=sys.stderr)

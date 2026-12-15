@@ -52,3 +52,47 @@ py -m unittest discover -s tests -p "test_reserving*.py"
 ```
 
 Stochastic prediction/intervals, more lines and vintages, origin/diagonal/calendar regime diagnostics, discounting, true tail validation, gross and ceded hierarchies, aggregate one-year development result and production-grade reconciliation are not implemented in V1. See the [research note](../research/reserving.md) for next method choices.
+
+## Repeat the benchmark across four calendar cutoffs
+
+```powershell
+py -m general_insurance.reserving --rolling --out .\runs\reserving
+```
+
+This separate benchmark starts in 2004 and rolls through 2007 on the same pinned US commercial-auto extract. All four folds use the same **age-7** paid or reported proxy and score next-year emergence among origins younger than age 7; early folds cannot train age-10 factors. Only cells at or before each cutoff can affect eligibility, development factors and peer priors. BF uses all age-7 peer origins visible at the cutoff, excludes the target entity, and requires at least two other groups. Later observations are used solely to score forecasts; absent outcomes are flagged separately. The public source itself is a retrospectively selected dataset, not a reconstruction of the populations or data vintages an analyst could actually have accessed then.
+
+The immutable `rolling/<run id>/` pack separates as-of and target exclusions, selected factors, peer priors and predictions. `matched_metrics.csv` compares alternative methods only on the same entity/origin/target rows **within each cutoff**. `paired_wape_sensitivity.csv` resamples whole entities on those paired rows, with fits fixed; intervals describe conditional score sensitivity within a fold, not reserve uncertainty or an across-fold confidence interval. Positive BF-minus-CL means CL had lower WAPE. Duplicate entities or origins across cutoffs are not independent and are not pooled. Use the original single-cutoff command for the separately governed judgement overlay.
+
+On the pinned extract the paid CL/BF results were:
+
+| Cutoff | Paired origins | Age-7 WAPE CL / BF | Next-year paid WAPE CL / BF |
+|---|---:|---:|---:|
+| 2004 | 641 | 24.2% / 28.5% | 25.6% / 34.0% |
+| 2005 | 649 | 21.7% / 31.3% | 23.1% / 38.9% |
+| 2006 | 644 | 22.1% / 34.6% | 24.7% / 39.5% |
+| 2007 | 635 | 22.6% / 28.8% | 22.1% / 30.2% |
+
+The next-year paid differences remained positive across the sampled entity-block sensitivity bands; the age-7 bands included zero in three of four folds. This is evidence for retaining paid CL as a useful reference in **this** benchmark, not a general preference, a production reserve judgement or a Kaggle leaderboard result.
+
+### Projected case estimates (PCE), qualified research comparison
+
+The same rolling command also benchmarks nominal PCE payments where the input supports an opening case proxy. The [CAS field definitions](https://www.casact.org/publications-research/research/research-resources/loss-reserving-data-pulled-naic-schedule-p) describe cumulative paid and incurred as including allocated expense, and bulk as bulk plus IBNR on net losses and defense and cost containment expense. The [NAIC Schedule P explanation](https://content.naic.org/sites/default/files/national_meeting/13_Minutes-CASTF_4.pdf#page=18) confirms that Parts 2–4 are net of reinsurance on the same loss and DCC basis; the unpaid balance in Part 2 includes case plus bulk and IBNR. For a same-entity, same-origin, same-valuation cell of this pinned extract the inferred case outstanding is therefore **Part 2 incurred − Part 3 cumulative paid − Part 4 bulk/IBNR**. This is an aggregate accounting residual, not independent case data. Do not apply the identity to files with different coverage, expenses, reserve components or valuation dates.
+
+Use the stock-flow convention in the [Australian appointed actuary example, Appendix A](https://www.qbe.com/media/qbe/apac/australia/files/realcover/20200207-independent-actuarial-report--ey.pdf#page=84). For origin/development transitions, divide both payment and payment-plus-closing-case by opening case. For each lag, pool these numerators across eligible visible peers and divide by summed opening case (leave the target entity out, at least two peers). Project next payment as opening case × payment ratio, and closing case as opening case × (case development ratio − payment ratio). This reconciles projected payment plus closing case to opening case × case development ratio. [Another practitioner reference, Appendix B](https://doi.org/10.1017/S1357321726100518) shows a different fitted CED expression but multiplies opening case in the recurrence; this benchmark uses the consistent opening-case denominator from the appointed actuary example. The method projects nominal paid cash to age 7, not true ultimate or total liability; no additional IBNR, inflation, discount or actuarial selections were added.
+
+PCE discloses signed case proxy cells without clipping. Factor selection excludes pairs with missing bulk, nonpositive opening case or negative closing case; negative signed payment movements still enter usable pairs. An unsupported projected starting case or lag is a model exclusion. The 2007 eligible as-of cohort contained 102 negative and 2,701 zero case cells out of 7,535, so the comparison's overlap is not the whole portfolio. `pce_case_diagnostics.csv`, `pce_factor_diagnostics.csv` and `pce_forecasts.csv` show the resulting support and projections. Compare PCE to paid CL only on the pinned overlap; a three-method CL/BF/PCE common cohort is also produced.
+
+| Cutoff | Paired origins | Age-7 WAPE CL / PCE | Next-year paid WAPE CL / PCE |
+|---|---:|---:|---:|
+| 2004 | 488 | 24.1% / 32.4% | 25.5% / 35.1% |
+| 2005 | 511 | 21.6% / 33.1% | 22.9% / 34.1% |
+| 2006 | 519 | 22.0% / 33.3% | 24.5% / 32.2% |
+| 2007 | 510 | 22.3% / 36.5% | 21.8% / 35.2% |
+
+PCE had higher point-estimate WAPE on these folds, with next-year paired bands including zero on three of four cutoffs. This is a benchmark result on selected US commercial-auto rows, not a general conclusion about Australian case-based reserving.
+
+### Next data eligibility and sequence
+
+1. **PPCI:** requires a reliable reported/incurred-count development triangle joined to contemporaneous incremental paid cash with aligned origin, valuation, line, expense/reinsurance basis and currency. Fit count development separately; include true nil-cost claims according to the selected population, distinguish reopened or duplicate records, and audit suppressed, unavailable and structurally zero cells. Do not divide by settled counts or infer counts from paid dollars.
+2. **PPCF:** requires the same paid/count contract plus finalisation increments on a consistently defined distinct closure basis, with explicit no-payment and reopen policies. Future finalisation pattern and cost per finalisation must both be learned before each tested cutoff. [APRA NCPD](https://www.apra.gov.au/national-claims-and-policies-database) is a candidate, not validated against this contract; published separate margins are not joinable cells. CAS's pinned flat extract has neither kind of count.
+3. **GBM:** run a challenger on the same signed paid targets and common rows, using only as-of observed information, pooled triangles and pre-cutoff tuning (including label calendar). Compare against paid CL/BF and eligible PCE on identical outcomes; test feature groups and temporal stability before describing meaningful drivers. No leaderboard claim without an actual comparable competition.

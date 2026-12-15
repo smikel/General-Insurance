@@ -13,12 +13,16 @@ from urllib.error import URLError
 
 from threadpoolctl import threadpool_limits
 
-from .data import FREQ, FREQ_COLUMNS, SEV, SEV_COLUMNS, coverage, parse_arff, read_source, reconcile
-from .model import ALPHA, POWER, evaluate
+from .data import FREQ, FREQ_COLUMNS, SEV, SEV_COLUMNS, coverage, parse_arff, partitions, read_source, reconcile
+from .frequency_audit import BOOTSTRAP_REPEATS, audit_frequency
+from .model import ALPHA, POWER, evaluate, split_counts
 from .scenario import FIELDS, bridge, validate
 
 
 VERSION = "retail-v1.0"
+FREQUENCY_AUDIT_VERSION = "retail-frequency-audit-v1.0"
+SPLIT_RULE = "BLAKE2b seed:policy_id % 100; 0-59 train, 60-79 development, 80-99 final"
+SPLIT_COLUMNS = ("split", "policies", "exposure", "reported_claims", "paired_policies", "paired_exposure")
 FILES = ("numpy", "pandas", "scipy", "scikit-learn", "threadpoolctl")
 BRIDGE_COLUMNS = (
     "scope", "policies", "exposure", "actual_amount", "baseline_amount", "baseline_rate",
@@ -85,7 +89,7 @@ def build_outputs(freq, sev, seed):
         "fitted": True,
         "dataset_inputs": [dict(**asdict(s), version=1, license="CC0", format="ARFF") for s in (FREQ, SEV)],
         "seed": seed,
-        "split": "BLAKE2b seed:policy_id % 100; 0-59 train, 60-79 development, 80-99 final",
+        "split": SPLIT_RULE,
         "model_parameters": {"alpha": ALPHA, "evaluation_tweedie_power": POWER},
         "unit": "source claim amount and recorded exposure; no valuation date",
         "fitting_runtime": {name: importlib.metadata.version(name) for name in FILES},
@@ -106,6 +110,81 @@ def build_outputs(freq, sev, seed):
         "Create a separate scenario with the supplied judgement template; do not edit this baseline.\r\n"
     ).encode("utf-8")
     return output
+
+
+def baseline_frequency_seed(manifest, split_data):
+    if (not isinstance(manifest, dict) or not isinstance(manifest.get("artifacts"), dict)
+            or not isinstance(manifest.get("model_parameters"), dict)):
+        raise ValueError("Expected a complete retail baseline manifest")
+    summary = dict(manifest)
+    baseline_id = summary.pop("baseline_id", None)
+    if (summary.get("kind") != "retail_public_baseline" or summary.get("version") != VERSION
+            or not baseline_id or sha(json_bytes(summary)) != baseline_id
+            or summary.get("artifacts", {}).get("splits.csv") != sha(split_data)):
+        raise ValueError("Baseline manifest/split checksum or version mismatch")
+    inputs = [dict(**asdict(src), version=1, license="CC0", format="ARFF") for src in (FREQ, SEV)]
+    seed = summary.get("seed")
+    if (summary.get("dataset_inputs") != inputs or summary.get("split") != SPLIT_RULE
+            or summary.get("model_parameters", {}).get("alpha") != ALPHA
+            or type(seed) is not int or not 0 <= seed < 2**32):
+        raise ValueError("Baseline source, split or estimator contract mismatch")
+    return baseline_id, seed
+
+
+def verify_recomputed_splits(split_data, observed):
+    stored = csv_records(split_data, SPLIT_COLUMNS)
+    if len(stored) != len(observed):
+        raise ValueError("Recomputed policy split count differs from the baseline")
+    for row, expected in zip(stored, observed):
+        for col in SPLIT_COLUMNS:
+            same = math.isclose(float(row[col]), expected[col], rel_tol=1e-12, abs_tol=1e-10) if (
+                col in {"exposure", "paired_exposure"}
+            ) else row[col] == str(expected[col])
+            if not same:
+                raise ValueError(f"Recomputed policy splits differ from the baseline ({col})")
+
+
+def frequency_audit_outputs(freq, sev, manifest, split_data):
+    baseline_id, seed = baseline_frequency_seed(manifest, split_data)
+    joined, _ = reconcile(freq, sev)
+    frames = partitions(joined, seed)
+    verify_recomputed_splits(split_data, split_counts(frames))
+    with threadpool_limits(limits=1):
+        drivers, regions, selection = audit_frequency(frames, seed)
+    outputs = {
+        "frequency_drivers.csv": csv_bytes(drivers),
+        "frequency_region_slices.csv": csv_bytes(regions),
+        "frequency_selection.csv": csv_bytes(selection),
+        "README.txt": (
+            "French motor claim-frequency driver audit; no claim amounts or policy identifiers exported.\r\n"
+            "Read frequency_drivers.csv first. Positive gain is dropped-family minus full model Poisson deviance\r\n"
+            "on the same final policies and exposure within the stated cohort. Both fits use only that cohort's\r\n"
+            "training split and fixed regularisation. The cohorts overlap but differ in positive-count selection.\r\n"
+            "Do not compare their raw deviances or interpret the gain difference as the effect of missing amounts.\r\n"
+            "Intervals resample final policies with fits fixed; they give no time/geography/model-selection assurance.\r\n"
+            "The driver-history family is joint (age and bonus-malus); no individual-variable or causal conclusion.\r\n"
+            "Region rows are slices of already held-out policies, not out-of-region validation.\r\n"
+            "Frequency selection rows show broad, retained, and excluded counts and exposures. Each dimension is a\r\n"
+            "separate view; do not add portfolio, marginal, and joint bands. Blank shares have zero denominators.\r\n"
+            "The existing baseline and judgement files are unchanged. No rate or Kaggle result is inferred.\r\n"
+        ).encode("utf-8"),
+    }
+    audit = {
+        "kind": "retail_frequency_driver_audit",
+        "version": FREQUENCY_AUDIT_VERSION,
+        "baseline_id": baseline_id,
+        "baseline_splits_sha256": sha(split_data),
+        "seed": seed,
+        "split": SPLIT_RULE,
+        "model": {"name": "Poisson exposure-weighted fixed GLM", "alpha": ALPHA},
+        "bootstrap_repeats": BOOTSTRAP_REPEATS,
+        "interval_scope": "Fixed-model paired policy bootstrap; no time/geography/model-selection inference",
+        "fitting_runtime": {name: importlib.metadata.version(name) for name in FILES},
+        "artifacts": {name: sha(content) for name, content in sorted(outputs.items())},
+    }
+    audit["audit_id"] = sha(json_bytes(audit))
+    outputs["manifest.json"] = json_bytes(audit)
+    return outputs
 
 
 def scenario_outputs(manifest, indication, scenario_bytes, valuation, cutoff):
@@ -162,6 +241,11 @@ def main(argv=None):
     bench.add_argument("--output-dir", required=True, type=Path)
     bench.add_argument("--download", action="store_true", help="opt in to OpenML HTTPS downloads if pinned files are absent")
     bench.add_argument("--seed", type=int, default=20261215)
+    audit = commands.add_parser("frequency-audit", help="audit family gains within broad and paired count cohorts")
+    audit.add_argument("--baseline-dir", required=True, type=Path)
+    audit.add_argument("--data-dir", required=True, type=Path)
+    audit.add_argument("--output-dir", required=True, type=Path)
+    audit.add_argument("--download", action="store_true", help="opt in to OpenML HTTPS downloads if pinned files are absent")
     judge = commands.add_parser("scenario", help="apply a reviewed local judgement CSV without refitting")
     judge.add_argument("--baseline-dir", required=True, type=Path)
     judge.add_argument("--assumptions", required=True, type=Path)
@@ -178,6 +262,13 @@ def main(argv=None):
             f = parse_arff(read_source(args.data_dir, FREQ, args.download), FREQ_COLUMNS)
             s = parse_arff(read_source(args.data_dir, SEV, args.download), SEV_COLUMNS)
             outputs = build_outputs(f, s, args.seed)
+        elif args.command == "frequency-audit":
+            manifest = json.loads((args.baseline_dir / "manifest.json").read_bytes())
+            split_data = (args.baseline_dir / "splits.csv").read_bytes()
+            baseline_frequency_seed(manifest, split_data)
+            f = parse_arff(read_source(args.data_dir, FREQ, args.download), FREQ_COLUMNS)
+            s = parse_arff(read_source(args.data_dir, SEV, args.download), SEV_COLUMNS)
+            outputs = frequency_audit_outputs(f, s, manifest, split_data)
         else:
             manifest = json.loads((args.baseline_dir / "manifest.json").read_bytes())
             indication = (args.baseline_dir / "indication_by_region.csv").read_bytes()
@@ -193,5 +284,5 @@ def main(argv=None):
     except OSError:
         print("I/O failed. Check permission, free space and file/folder availability; a partial run has no manifest.", file=sys.stderr)
         return 2
-    print("Retail research pack written. Start with README.txt, join_audit.csv (baseline) or judgement_bridge.csv (scenario).")
+    print("Retail research pack written. Start with README.txt.")
     return 0

@@ -26,6 +26,7 @@ class Cell:
     paid: float
     reported: float
     premium: float
+    bulk: float | None = None
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,7 @@ class Indication:
     cdf: float
     next_factor: float
     elr: float | None
+    endpoint: int = 10
 
     def projected(self, elr=None, tail=1.0):
         cdf = self.cdf * tail
@@ -48,7 +50,7 @@ class Indication:
         return self.latest + self.premium * (self.elr if elr is None else elr) * (1 - 1 / cdf)
 
     def next_emergence(self):
-        if self.age >= 10:
+        if self.age >= self.endpoint:
             return None
         if self.elr is None:
             return self.latest * (self.next_factor - 1)
@@ -85,9 +87,10 @@ def parse(raw):
             if (year, lag) in grouped[code]:
                 raise ValueError("Duplicate entity-origin-lag")
             paid, reported, premium = (numeric(row[k], k) for k in FIELDS[-3:])
+            bulk = numeric(row["BulkLoss"], "BulkLoss") if row.get("BulkLoss") not in (None, "") else None
         except (ValueError, TypeError) as exc:
             raise ValueError(f"CAS row {line_no}: {exc}") from exc
-        grouped[code][year, lag] = Cell(year, lag, calendar, paid, reported, premium)
+        grouped[code][year, lag] = Cell(year, lag, calendar, paid, reported, premium, bulk)
     if not grouped:
         raise ValueError("No CAS observations")
     return dict(grouped)
@@ -108,10 +111,10 @@ def freeze(grouped, cutoff=2007):
     return train, score, populations
 
 
-def development(grid, attribute):
+def development(grid, attribute, endpoint=10):
     """The configured volume-weighted model rejects unsuitable aggregate factors."""
     factors, audit = {}, []
-    for lag in range(1, 10):
+    for lag in range(1, endpoint):
         pairs = [(getattr(grid[y, lag], attribute), getattr(grid[y, lag + 1], attribute))
                  for y in range(1998, 2008) if (y, lag) in grid and (y, lag + 1) in grid]
         denominator, numerator = (math.fsum(a[i] for a in pairs) for i in (0, 1))
@@ -125,26 +128,30 @@ def development(grid, attribute):
     return factors, audit
 
 
-def peer_elr(training, entity, attribute):
-    """Independent leave-one-entity-out prior: mature AY1998 only, as observed in 2007."""
-    peers = [(getattr(other[1998, 10], attribute), other[1998, 10].premium)
-             for code, other in training.items() if code != entity and (1998, 10) in other
-             and other[1998, 10].premium > 0 and getattr(other[1998, 10], attribute) >= 0]
-    return ((math.fsum(a for a, _ in peers) / math.fsum(b for _, b in peers))
-            if len(peers) >= 2 else None, len(peers))
+def peer_elr(training, entity, attribute, endpoint=10, pool_mature=False):
+    """Leave the entity out of its prior; only the supplied visible cells may contribute."""
+    origins = range(1998, 2008) if pool_mature else (1998,)
+    peers = [(code, getattr(cell, attribute), cell.premium)
+             for code, other in sorted(training.items()) if code != entity
+             for origin in origins if (cell := other.get((origin, endpoint))) is not None
+             and cell.premium > 0 and getattr(cell, attribute) >= 0]
+    groups = len({code for code, _, _ in peers})
+    return ((math.fsum(a for _, a, _ in peers) / math.fsum(b for _, _, b in peers))
+            if groups >= 2 else None, groups)
 
 
-def fit(training):
+def fit(training, *, endpoint=10, as_of=AS_OF, pool_mature=False):
     indications, factors_out, priors, exceptions, reconciliations = [], [], [], [], []
     for entity, grid in sorted(training.items()):
         latest = {y: max((c for c in grid.values() if c.year == y), key=lambda c: c.lag)
                   for y in sorted({c.year for c in grid.values()})}
         for attr in ("paid", "reported"):
-            factors, audit = development(grid, attr)
+            factors, audit = development(grid, attr, endpoint)
             factors_out.extend({"entity": entity, "measure": attr, **row} for row in audit)
-            prior, n = peer_elr(training, entity, attr)
+            prior, n = peer_elr(training, entity, attr, endpoint, pool_mature)
             priors.append({"entity": entity, "measure": attr, "peer_groups": n, "elr": prior,
-                           "prior_origin": 1998, "prior_lag": 10, "available_as_of": AS_OF})
+                           "prior_origin": "all mature visible" if pool_mature else 1998,
+                           "prior_lag": endpoint, "available_as_of": as_of})
             for year, c in latest.items():
                 v = getattr(c, attr)
                 reconciliations.append({"entity": entity, "origin": year, "measure": attr,
@@ -153,7 +160,7 @@ def fit(training):
                                         "earned_premium_net": c.premium, "calendar": c.calendar})
                 for mode in ("cl", "bf"):
                     model = f"{attr}_{mode}"
-                    missing = [j for j in range(c.lag, 10) if j not in factors]
+                    missing = [j for j in range(c.lag, endpoint) if j not in factors]
                     reason = ("negative current cumulative value" if v < 0 else
                               f"undefined or unsupported development factors at {missing}" if missing else
                               "BF requires positive net premium and an eligible peer prior"
@@ -162,9 +169,9 @@ def fit(training):
                         exceptions.append({"entity": entity, "origin": year, "model": model, "reason": reason})
                         continue
                     indications.append(Indication(entity, year, model, v, c.paid, c.premium, c.lag,
-                                                  math.prod(factors[j] for j in range(c.lag, 10)),
+                                                  math.prod(factors[j] for j in range(c.lag, endpoint)),
                                                   factors.get(c.lag, 1.0),
-                                                  (prior or 0.0) if mode == "bf" else None))
+                                                  (prior or 0.0) if mode == "bf" else None, endpoint))
     return indications, factors_out, priors, exceptions, reconciliations
 
 
@@ -205,6 +212,8 @@ def matched_metrics(scores):
         for label, models in (
             ("paid_cl_vs_paid_bf", ("paid_cl", "paid_bf")),
             ("reported_cl_vs_reported_bf", ("reported_cl", "reported_bf")),
+            ("paid_cl_vs_pce", ("paid_cl", "paid_pce")),
+            ("paid_cl_bf_pce_common", ("paid_cl", "paid_bf", "paid_pce")),
             ("all_methods_common_paid_target", MODELS),
         ):
             if set(models).issubset(versions):
