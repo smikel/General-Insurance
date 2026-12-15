@@ -122,6 +122,48 @@ annual rates or average severity on the original scale. This contract does
 not justify unweighted fitting or a mismatched distribution. Validate the
 extension through the same train/validation/final sequence independently.
 
+## Compare a driver before sign-off
+
+Under **Compare a driver** in the notebook, set `DRIVER = 'DrivAge'` or
+another configured feature and rerun that cell, **without refitting**. The
+default is the first configured segment, otherwise the first categorical or
+numeric feature. For the same evidence in CLI JSON, read `driver_review`:
+
+```powershell
+python -m general_insurance.pricing_lab --config .\notebooks\pricing_lab.example.json --driver DrivAge --out .\age-review.json
+```
+
+- **Observed mix:** compare actual rates with every scored model on exactly
+  the same validation records. A/E above 1 means underprediction. The
+  signed total miss is in claims for frequency, or loss units otherwise.
+- **Fixed mix:** compare each model against its own prediction in the largest
+  supported, non-missing segment by validation weight (1×). Vary only this
+  feature on the same seeded uniform sample of up to 2,048 validation rows;
+  keep exposure or claim weights. Use each band's observed, training-weighted
+  median or its category, including a missing level if supported. A point is
+  not an average over all values inside its band. Correlated factors can
+  produce unrealistic combinations. **Association, not causation.**
+- **Support:** require at least five rows and `min_segment_weight` in training
+  and validation. The same limits apply separately to each validation half
+  for split A/E, otherwise it is blank. The permutation check uses the same
+  halves: earlier/later dates, or random whole groups without dates.
+- **Review first:** for the selected candidate, flag the largest absolute
+  total miss among bands with both halves above 1 or both below 1. No flag
+  means no qualifying band, **not** proof of calibration. This triage rule
+  is not a significance test. Inspect related drivers, exposure quality
+  and changes in mix before recording judgement. It cannot change predictions,
+  selection or the frozen test.
+
+**Example:** on the pinned 678,013-row French input, add
+`"gbm": {"max_iter": 25}` to the starter models alongside constant and GLM.
+The 135,786 validation policies gave a GBM portfolio A/E of 1.00001, yet
+under-25s recorded **487 claims versus 396.56 expected** (GLM: 440.28).
+The GBM missed in both random halves (A/E 1.262 and 1.195). The raw rate
+was 2.09× ages 35–49; varying just the age band on a common mix gave
+0.977× for the GBM. Investigate why other factors absorb that difference;
+do not read either ratio as the right premium. The CLI and notebook matched
+with the 135,966-row test sealed. This is not out-of-time evidence.
+
 ## Recorded actuarial judgement
 
 Copy an exact segment label from validation, and enter explicit evidence

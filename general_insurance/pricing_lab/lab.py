@@ -17,6 +17,7 @@ from threadpoolctl import threadpool_limits
 
 from .data import Config, load, numeric_field, partitions, target
 from .features import Features
+from .review import driver_review, validation_halves
 
 
 def serial_hash(value):
@@ -281,22 +282,21 @@ class PricingLab:
         return {"feature": feature, "reference_training_profiles": n, "rows": rows,
                 "method": "Weighted fixed training profiles with one feature varied; not a causal effect."}
 
+    def driver_review(self, feature=None):
+        """Side-by-side validation calibration and fixed-profile model relativities."""
+        self._scored_model()
+        if feature is None:
+            feature = (self._cfg.segments or self._cfg.categorical or self._cfg.numeric)[0]
+        return driver_review(feature, self._features, self._fitted, self.selected, _prediction,
+                             self._cohort(self._parts[0]), self._val)
+
     def driver_stability(self):
         """Grouped encoded-feature permutation over two validation subsets."""
         model = self._scored_model()
         d, y, w, X = self._val
-        if self._cfg.date:
-            dates = pd.to_datetime(d[self._cfg.date].astype(str), format=self._cfg.date_format)
-            distinct = pd.Index(dates.unique()).sort_values()
-            if len(distinct) < 2:
-                return {"method": "requires at least two distinct validation dates", "rows": []}
-            first = (dates < distinct[len(distinct)//2]).to_numpy()
-            folds = (np.flatnonzero(first), np.flatnonzero(~first))
-            mode = "earlier and later validation dates"
-        else:
-            rand = np.random.default_rng(self._cfg.seed + 11).permutation(len(d))
-            folds = np.array_split(rand, 2)
-            mode = "random validation halves, not temporal"
+        folds, mode = validation_halves(d, self._cfg)
+        if not folds:
+            return {"method": mode, "rows": []}
         output = {"method": f"Grouped feature-column permutation, {mode}; correlated features share signal. Not causal.", "rows": []}
         for half, idx in enumerate(folds, start=1):
             if len(idx) < 10:
