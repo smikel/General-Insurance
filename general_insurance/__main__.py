@@ -10,6 +10,7 @@ WORKFLOWS = {
     "reserving": "Historical loss-development benchmark",
     "statistics": "Traceable OECD and APRA extracts",
     "planning": "Local AFG 10-K underwriting reconciliation and annual sensitivity",
+    "capital": "APRA Level 1 reported general insurance capital and sensitivity",
 }
 
 
