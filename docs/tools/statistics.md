@@ -1,0 +1,70 @@
+# Run the general insurance statistics tool
+
+This first slice compares **published annual non-life direct insurance premiums as a share of GDP** for Australia, Germany and the United States in 2024–25. Optionally verify a separate APRA series: **AUD insurance revenue for total direct insurers, by discrete quarter**. These two series have different definitions and are not joined.
+
+From the repository root (Python 3.10+):
+
+~~~powershell
+py -m general_insurance.statistics --out .\stats-run-1
+~~~
+
+If including the APRA workbook:
+
+~~~powershell
+py -m pip install openpyxl
+py -m general_insurance.statistics --apra --out .\stats-run-apra
+~~~
+
+Replace the download with a local copy of the pinned APRA workbook using --apra-xlsx .\september-2026.xlsx. To run completely offline from previously saved raw files, pass both --oecd-csv .\stats-run-apra\raw-oecd.csv and --apra-xlsx .\stats-run-apra\raw-apra.xlsx. Use python or python3 instead of py if that is your launcher. Nothing is written back to the sources.
+
+## Read the results
+
+- **summary.md**: three-country comparison with percentage-point changes, visible coverage warnings, and optional APRA control. It is descriptive: no causal drivers, no claim-frequency calculation, no estimate of insured people. Explicit reviewed breaks or changed scopes suppress the cross-period comparison, while published levels remain visible.
+- **published.csv** and **reviewed.csv**: original normalised observations and, separately, the reviewed comparison view. Missing values remain empty. No additive total for percent-of-GDP. These are observations, not lines of business or policy counts.
+- **report.json**: normalized and original parsed values together with all raw selector dimensions, row numbers, statuses, source SHA-256, original HTTP metadata when available, comparison views, missing keys and override/revision audit.
+- **raw-oecd.csv** and optionally **raw-apra.xlsx**: exact source bytes in this run. **mapping.json** is additionally saved if passed. Use a new output directory: the tool refuses to overwrite a previous run. Keep these bulky outputs local; they're not needed in GitHub.
+- **--stdout** writes the JSON report to standard output instead of files. Status codes: **0** completed requested sources, **1** coverage missing/partial (keeps successfully obtained source data), **2** invalid configuration/output. An unexpected input schema, unavailable source or APRA checksum mismatch is not a success.
+- The APRA workbook is intentionally specific to the November 2026 release. It validates all 12 directly published discrete quarters from December 2023 through September 2026 against exact controls. No re-differencing or automatic conversion to annual periods. The APRA native sum in report.json is only a control over that exact workbook window, not an annual or calendar-year number. A different hash needs an independently validated new release definition, not a rubber-stamped override.
+- **--previous .\stats-run-1\report.json** compares raw published rows separately against a prior run for sources present in both. Reordered input does not count as a revision. New, absent or revised rows retain both artifact checksums and raw records; a row becoming absent is not zero and could reflect incomplete coverage. HTTP Last-Modified is transport metadata, not a publisher's official vintage. Raw bytes and their checksum identify what was used.
+
+## Review a comparison without rewriting original observations
+
+Create a JSON file with a version and each explicit, dated review decision. This example demonstrates how a break is recorded, **not a factual claim that Australia has a break**:
+
+~~~json
+{
+  "version": "example-v1",
+  "overrides": [
+    {
+      "id": "aus-break-example",
+      "key": "oecd:AUS:2025",
+      "field": "comparison_break",
+      "old": "unannotated",
+      "new": "Example only: withhold cross-period movement",
+      "effective_from": "2025-01-01",
+      "effective_to": "2025-12-31",
+      "recorded_on": "2026-12-15",
+      "reason": "Demonstrate a separately reviewed comparison break",
+      "evidence": "https://www.oecd.org/en/publications/global-insurance-market-trends-2026_c8be6585-en/full-report/component-11.html",
+      "reviewer_role": "statistics reviewer"
+    }
+  ]
+}
+~~~
+
+~~~powershell
+py -m general_insurance.statistics --overrides .\review.json --as-of 2026-12-15 --out .\stats-run-reviewed
+~~~
+
+Allowed fields: scope (classification label), basis_note (annotation, not a change to measurement basis), comparison_break. Setting a scope label does **not** prove equivalence or remap values. An override is applied only to the exact target when the validity window covers its full source period and the decision was known by the selected as-of date; for window matching, an OECD calendar label occupies its labelled year but no day-precise accounting end date is fabricated. An asserted previous label must match. Numbers, units, dates, source revisions, and missing values are not overrideable. Use a new version for changed decisions; retain earlier mappings with earlier runs. The audit includes rationale/evidence plus before and after native-unit controls and does not treat changes in scope, FX, inflation, or revisions as real market drivers.
+
+## Verify or extend
+
+~~~powershell
+py -m unittest discover -s tests -p "test_statistics*.py"
+$env:GI_STATS_LIVE = '1'
+$env:GI_STATS_LIVE_APRA = '1'   # only when openpyxl is installed
+py -m unittest discover -s tests -p "test_statistics*.py"
+~~~
+
+See the [source research and definitions](../research/industry-statistics.md). OECD underlying payloads may be revised; real download acceptance protects the schema and six expected market/year observations, not undisclosed edits to a fixed snapshot. The APRA live check deliberately requires a pinned definition. EIOPA, NAIC, expanded OECD coverage, year alignment and economic drivers are follow-on work, not included.
