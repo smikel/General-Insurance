@@ -14,6 +14,8 @@ Before training, freeze the versioned split, primary metric, baseline and succes
 
 A local holdout, cross-validation score, published result from somebody else, or a public board rank cannot replace the exact private-board comparison. Do not call a French motor Poisson/Gamma deviance win a Kaggle win. If official retrospective scoring is unavailable, retain this as an unscored historical target and pre-register a suitable scoreable competition before claiming progress against a leaderboard.
 
+The [dated Spanish motor test](spanish-motor-2024.md) is a no-account alternative for checking technical pricing evidence on genuinely later actual claims. It does not qualify for this leaderboard gate.
+
 ## Separate actuarial acceptance
 
 - **Retail:** test exposure weighting, benchmark loss cost, calibration, stability, uncertainty and leakage checks. Ranking quality is not premium adequacy or proof of causation.

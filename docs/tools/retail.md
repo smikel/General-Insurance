@@ -2,6 +2,8 @@
 
 This is a **research benchmark** for technical loss costing, not a rate-making deployment, a causality study, or a Kaggle score. Start from the repository root. Use Python 3.12 in a project environment; dependencies pinned in `general_insurance/retail/requirements.txt`.
 
+A separate [Spanish motor frequency benchmark](spanish-motor-2024.md) trains through 2023 and tests on actual 2024 claims with an exposure-based GLM vs GBM comparison. This French workflow and the Kaggle gate remain separate.
+
 ## Run in Windows PowerShell
 
 ```powershell
