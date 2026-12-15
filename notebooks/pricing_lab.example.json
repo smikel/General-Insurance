@@ -1,0 +1,14 @@
+{
+  "path": "../data/retail/freMTPL2freq.arff",
+  "objective": "frequency",
+  "count": "ClaimNb",
+  "exposure": "Exposure",
+  "group": "IDpol",
+  "numeric": ["DrivAge", "BonusMalus", "VehAge", "VehPower", "Density"],
+  "categorical": ["VehBrand", "VehGas", "Area", "Region"],
+  "bands": {"DrivAge": [25, 35, 50, 65]},
+  "splines": {"VehAge": 3},
+  "segments": ["DrivAge", "BonusMalus", "VehGas", "Region"],
+  "models": {"constant": {}, "glm": {}},
+  "available_at_quote": true
+}
