@@ -23,9 +23,10 @@ The commercial example runs without installing anything; its inputs are syntheti
 | [Retail motor](docs/tools/retail.md) | Exposure and claims reconciliation, an auditable technical loss-cost benchmark, holdout checks and a separate judgement scenario. | Public French motor data, grouped holdout. No Kaggle score. | [Personal-lines pricing](docs/research/retail-personal-lines-pricing.md) |
 | [Commercial and liability](docs/tools/commercial.md) | Experience and exposure indications for one occurrence layer, with a judgement bridge. | Synthetic example for workflow and arithmetic, not real portfolio calibration. | [Commercial pricing](docs/research/commercial-liability-pricing.md) |
 | [Reserving](docs/tools/reserving.md) | Chain ladder and Bornhuetter–Ferguson comparison on masked triangles, plus separate selections. | Historical public US commercial-auto runoff; not a live reserve. | [Reserving methods](docs/research/reserving.md) |
+| [Planning](docs/tools/planning.md) | Reconcile a public P&C underwriting result and test line-specific human scenarios. | AFG US FY2023–25, as recast. No forecasting, capital or policy-level validation. | [Planning and capital scope](docs/research/planning-budgeting-capital.md) |
 | [Industry statistics](docs/tools/statistics.md) | Source-traceable OECD and APRA extracts with compatible scope and unit checks. | Real public extracts; initial country and metric coverage only. | [Industry sources and comparability](docs/research/industry-statistics.md) |
 
-The [planning and capital design](docs/research/planning-budgeting-capital.md) is a later workstream, not an implemented tool. Jurisdiction and product assumptions belong in configuration or versioned input, not the shared engine. Non-Australian data can validate a method, not establish Australian rates. Keep technical claims costs separate from expenses, profit, demand and the final charged premium.
+Jurisdiction and product assumptions belong in configuration or versioned input, not the shared engine. Non-Australian data can validate a method, not establish Australian rates. Keep technical claims costs separate from expenses, profit, demand and the final charged premium.
 
 ## How we judge success
 
