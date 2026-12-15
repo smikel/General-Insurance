@@ -27,6 +27,10 @@ Default delivery: **one local Python command**, a versioned configuration, CSV i
 
 Do not use a leaderboard to replace a technical pricing baseline, independently tested calibration, or validation on later data. If a public data set has no suitable dates, label that run a grouped holdout; do not claim out-of-time performance from it. For a first reserving release, estimate unpaid claims (including IBNR where supported), with diagnostics and uncertainty at an explicit valuation date, not an automatically carried reserve. Choose an explicit code licence before promising reuse rights; continue to keep restricted data out of this public repository.
 
+## Human judgement and evidence
+
+All workflows follow the [Python workflow audit standard](docs/WORKFLOW-AUDIT-STANDARD.md): preserve the unadjusted indication; record and reconcile human selections; and test apparent drivers on independent data before relying on them. Keep predictive and causal findings separate. Produce a reproducible, Excel-readable audit pack, not only a model score.
+
 ## Research before implementation
 
 1. Review original actuarial papers, professional standards and regulator guidance, and relevant consultancy reports. Do not treat consultant exhibits as reusable data unless licensed and documented.
