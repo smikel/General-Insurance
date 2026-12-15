@@ -83,3 +83,30 @@ For public adapter data, explicitly mark absent fields; do not fabricate dates, 
 - The [Actuaries Institute's Australian pricing risk management paper, Part 2](https://www.actuaries.asn.au/research-analysis/recent-failures-in-general-insurance-underwriting-and-pricing-in-australia-considerations-to-improve-pricing-risk-management-part-two) and [ASIC REP 765](https://www.asic.gov.au/regulatory-resources/find-a-document/reports/rep-765-when-the-price-is-not-right-making-good-on-insurance-pricing-promises) support pricing-promise tests across modelling, implementation and monitoring. [ASIC's release](https://www.asic.gov.au/about-asic/news-centre/find-a-media-release/2023-releases/23-169mr-general-insurers-to-repay-consumers-815-million-for-broken-pricing-promises/) reported over **5.6 million** consumers overcharged **A$815 million**; those are figures from that 2023 release, not a current estimate.
 - [UK FCA ICOBS 6B.2](https://handbook.fca.org.uk/handbook/icobs6b/icobs6bs2) contains equivalent-new-business-price renewal requirements for in-scope home and motor products. [EIOPA's differential pricing supervisory statement publication](https://www.eiopa.europa.eu/eiopa-supervisory-statement-takes-aim-unfair-price-walking-practices-2023-03-16_en) sets EEA supervisory expectations about unfair price walking. Neither should be copied as a worldwide rule; deployment needs jurisdiction-specific legal and compliance review.
 - [WTW's November 2026 governance note](https://www.wtwco.com/en-au/insights/2026/11/ai-regulation-in-insurance-keep-pricing-agile) offers a practitioner's design perspective on model traceability. Use it for process ideas, not a cross-market legal conclusion or evidence of model performance.
+
+## 6. Verified join diagnostics and first runnable acceptance
+
+These are read-only counts and sums over the two checksum-verified OpenML v1 ARFF files, before cleaning or train/holdout splitting. Claim amounts are in source monetary units, not Australian dollars, trended prices or independently confirmed paid/ultimate losses. No record-level data was retained.
+
+| Raw input or match status | Observed |
+|---|---:|
+| Frequency rows / unique policy IDs | 678,013 / 678,013 |
+| Exposure total / rows above one year | 358,499.445463 / 1,224 |
+| Recorded claim count / count rows with negative or noninteger values | 36,102 / 0 |
+| Severity rows / distinct policy IDs | 26,639 / 24,950 |
+| Severity rows with zero or negative amount | 0 |
+| Matched policy IDs / claim amount sum | 24,944 / 59,909,216.50 |
+| Orphan severity rows (6 distinct policy IDs) / claim amount sum | 195 / 788,714.18 |
+| Total severity amount | 60,697,930.68 |
+| Positive-frequency policies with no amount row | 9,116 |
+| Matched policies with severity row count different from reported claim count | 1 |
+| Zero-reported policies with no severity row | 643,953 |
+
+The pin-specific row totals above are observed; published dataset descriptions may use a different count. Reconciliation is not representation: only 24,943 of the 34,060 positive-frequency policies match both ID and count (73.2% by positive-frequency policy count). The proposed paired-cohort accounting therefore contains 668,896 of 678,013 policy rows, including the zero-reported group. Also report coverage by recorded claim count, exposure and risk-band mix when the tool runs: the high overall inclusion rate masks substantial loss-side selection. Exclude orphans from modeled policy rows but report their sum. Treat the 9,116 positive/no-amount rows and the count mismatch as excluded from the paired **loss** cohort, not as zero-loss observations; do not override the recorded count for the separate frequency benchmark. On the paired cohort, align incidence/count and severity on the same eligible policy records and retain the sample-selection limitation next to every pure-premium output. A default >1 exposure cap or unexplained removal is not justified by this audit. [CASdatasets notes](https://dutangc.github.io/CASdatasets/reference/freMTPL.html) also identify fixed claim amounts under the French IRSA–IDA convention for some records. Do not infer future losses or missing-claim outcomes.
+
+### Runnable acceptance after the research gate
+
+- Provide a Python CLI with offline paths and optional verified downloads, source checksums, schema and ledger reconciliation, and deterministic policy-ID grouping into development and untouched evaluation. No policy ID as risk predictor or default workbook output. Label public holdout results as non-temporal and no test of repeat-customer or forecast performance.
+- Deliver a portfolio-rate baseline and a Poisson count GLM with exposure, positive Gamma severity with matching count weights, and paired-cohort aggregate predicted loss. A Tweedie/other challenger is optional after the baseline runs. Compare models on the identical evaluation cohorts, targets and weights; a separate broad frequency benchmark does not share the paired pure-premium denominator.
+- Export Excel-readable model metrics, source/join audit and coverage breakdowns, observed/expected calibration, development fold sign and effect differences, uncertainty and driver evidence. Refit controlled ablations on identical development folds; compare paired held-out errors and show practical as well as statistical uncertainty. Use blocked placebo checks only when a defensible exchangeability assumption is available and record why any check was skipped. Avoid presenting feature importance or observed association as causal.
+- Separate immutable baseline IDs and artifacts from versioned reviewed scenarios. Each accepted trend/credibility adjustment requires rationale, source, approval role/status, effective period, data as-of date, units, and scope; reject future evidence and ambiguous or conflicting scope. Show baseline, trend, credibility weight/complement, any residual, final estimate and reconciliation on the same cohort. With no usable dated source fields, a public-run overlay is a labeled sensitivity and not an inferred trend.
