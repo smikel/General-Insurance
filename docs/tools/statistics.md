@@ -1,6 +1,6 @@
 # Run the general insurance statistics tool
 
-This first slice compares **published annual non-life direct insurance premiums as a share of GDP** for Australia, Germany and the United States in 2024–25. Optionally verify a separate APRA series: **AUD insurance revenue for total direct insurers, by discrete quarter**. These two series have different definitions and are not joined.
+This first slice compares **published annual non-life direct insurance premiums as a share of GDP** for Australia, Germany and the United States in 2024–25. Optionally verify a separate APRA series: **AUD insurance revenue for total direct insurers, by discrete quarter**. These two series have different definitions and are not joined. The optional OECD panel broadens the comparison to 70 reporting jurisdictions, two metrics and 2015–2025.
 
 From the repository root (Python 3.10+):
 
@@ -16,6 +16,64 @@ py -m general_insurance.statistics --apra --out .\stats-run-apra
 ~~~
 
 Replace the download with a local copy of the pinned APRA workbook using --apra-xlsx .\september-2026.xlsx. To run completely offline from previously saved raw files, pass both --oecd-csv .\stats-run-apra\raw-oecd.csv and --apra-xlsx .\stats-run-apra\raw-apra.xlsx. Use python or python3 instead of py if that is your launcher. Nothing is written back to the sources.
+
+## Compare OECD reporting jurisdictions and premiums per resident
+
+~~~powershell
+New-Item -ItemType Directory -Force .\runs | Out-Null
+py -m general_insurance.statistics --oecd-panel --out .\runs\stats-oecd-panel
+~~~
+
+Open **summary.md** for Australia and selected peers, and use
+**oecd-peer-panel.csv** for every market-year in the panel. It contains gross
+non-life premiums as a percentage of GDP, nominal US-dollar gross premiums
+per resident, prior-year penetration change in percentage points, and the
+penetration rank among eligible reporters for each year. Neither numerator
+is policy counts, claims or APRA insurance revenue. Population includes
+people who do not buy coverage, and the premium numerator can include
+commercial business. Nominal USD density also changes with exchange rates
+and the population denominator; it is not premium growth or purchasing power.
+
+The panel uses the official
+[OECD Insurance indicators](https://data-explorer.oecd.org/vis?df%5Bag%5D=OECD.DAF.CM&df%5Bds%5D=dsDisseminateFinalDMZ&df%5Bid%5D=DSD_INS%40DF_IND&df%5Bvs%5D=1.0&lc=en)
+release (annual non-life `PEN/PT_B1GQ`, `DST/USD_PS`, gross premiums).
+The [OECD statistical annex A.2](https://www.oecd.org/en/publications/global-insurance-market-trends-2026_c8be6585-en/full-report/component-10.html)
+is a methodology and rounded-penetration cross-check; it is **not** the input
+to this loader. The published OECD aggregate in the SDMX source is retained
+as labelled and excluded from the jurisdiction ranks, not re-created from
+country percentages or substituted for the report's averages. Risk geography
+is unspecified in this selector; different national coverage, products or
+insurance reporting practices can limit interpretation.
+
+A real run verified 781 penetration rows and 746 density rows, with 629
+numeric market-year observations each including the published OECD aggregate.
+In 2025, 51 of 70 jurisdictions have both values. Australia has 2.415% of GDP
+(+0.033pp from 2024, 18th of 51 reporting) and nominal US\$1,632.60 per person.
+Canada and New Zealand are unavailable in 2025. The original three-market
+probe and the broad pinned table agree on all six common values; they remain
+separate sources so future differences are visible, not spliced.
+
+Source blanks and absent source rows are distinguishable and never treated
+as zero. A failed entire source is reported separately. Missing endpoint(s)
+or reviewed scope breaks suppress year-over-year movement. Reviewed
+comparability flags also exclude the applicable row from the ranking.
+Ranks use the unrounded source values with ties and the number of eligible
+reporters as denominator, not a fixed world panel. Do not read rank changes
+as changes in underlying market performance.
+
+Both broad official exports are checked against canonical SHA-256 pins over
+headers, labels, dimensions, values and flags, regardless of row order/line
+endings (headers separately must match exactly). The report also records the
+exact raw byte hashes, not merely the canonical hashes. A changed publisher
+table is not silently accepted: the command keeps unaffected sources,
+returns partial status, and the future release needs review and a new pin.
+Known missing observations in the pinned release are not runtime failures.
+The exact raw panel files are retained locally. Replay without any network:
+
+~~~powershell
+$old = '.\runs\stats-oecd-panel'
+py -m general_insurance.statistics --oecd-csv "$old\raw-oecd.csv" --panel-penetration-csv "$old\raw-oecd-pen-panel.csv" --panel-density-csv "$old\raw-oecd-density-panel.csv" --out .\runs\stats-oecd-replay
+~~~
 
 ## Read the results
 
@@ -67,4 +125,4 @@ $env:GI_STATS_LIVE_APRA = '1'   # only when openpyxl is installed
 py -m unittest discover -s tests -p "test_statistics*.py"
 ~~~
 
-See the [source research and definitions](../research/industry-statistics.md). OECD underlying payloads may be revised; real download acceptance protects the schema and six expected market/year observations, not undisclosed edits to a fixed snapshot. The APRA live check deliberately requires a pinned definition. EIOPA, NAIC, expanded OECD coverage, year alignment and economic drivers are follow-on work, not included.
+See the [source research and definitions](../research/industry-statistics.md). OECD underlying payloads may be revised; real download acceptance protects the schema and six expected market/year observations, not undisclosed edits to a fixed snapshot. The APRA live check deliberately requires a pinned definition. EIOPA, NAIC, nominal local-currency premium growth, calendar-to-fiscal alignment and economic drivers are follow-on work, not included.

@@ -8,11 +8,15 @@ import pathlib
 import sys
 
 from . import assemble, download, local_artifact, render_markdown
+from .panel import DENS, PEN
 
 
 def parser():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--oecd-csv", type=pathlib.Path, help="use a local raw SDMX CSV instead of fetching OECD")
+    cli.add_argument("--oecd-panel", action="store_true", help="add pinned 2015–2025 OECD non-life penetration and density")
+    cli.add_argument("--panel-penetration-csv", type=pathlib.Path, help="use a local verified panel penetration export")
+    cli.add_argument("--panel-density-csv", type=pathlib.Path, help="use a local verified panel density export")
     apra = cli.add_mutually_exclusive_group()
     apra.add_argument("--apra", action="store_true", help="download and verify the pinned APRA release")
     apra.add_argument("--apra-xlsx", type=pathlib.Path, help="verify a local copy of that APRA release")
@@ -59,6 +63,8 @@ def main(argv=None):
         artifacts = []
         errors = []
         requests = [("oecd", args.oecd_csv)]
+        if args.oecd_panel or args.panel_penetration_csv or args.panel_density_csv:
+            requests += [(PEN.kind, args.panel_penetration_csv), (DENS.kind, args.panel_density_csv)]
         if args.apra or args.apra_xlsx:
             requests.append(("apra", args.apra_xlsx))
         for source, path in requests:
@@ -75,7 +81,7 @@ def main(argv=None):
         else:
             args.out.mkdir(parents=True, exist_ok=False)
             for source in artifacts:
-                ext = "csv" if source.source == "oecd" else "xlsx"
+                ext = "xlsx" if source.source == "apra" else "csv"
                 (args.out / f"raw-{source.source}.{ext}").write_bytes(source.content)
             if mapping is not None:
                 (args.out / "mapping.json").write_bytes(mapping)
@@ -83,6 +89,12 @@ def main(argv=None):
             for name, view in (("published", "observations"), ("reviewed", "comparison_view")):
                 with (args.out / f"{name}.csv").open("w", encoding="utf-8", newline="") as handle:
                     write_rows(handle, result[view])
+            if panel := result.get("oecd_panel"):
+                rows = panel["data"]
+                with (args.out / "oecd-peer-panel.csv").open("w", encoding="utf-8", newline="") as handle:
+                    writer = csv.DictWriter(handle, fieldnames=tuple(rows[0]))
+                    writer.writeheader()
+                    writer.writerows(rows)
             (args.out / "summary.md").write_text(render_markdown(result), encoding="utf-8")
             print(f"{result['outcome']}: {len(result['observations'])} rows; see summary.md and report.json")
         return 0 if result["outcome"] == "complete" else 1

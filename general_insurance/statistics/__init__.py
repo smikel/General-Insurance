@@ -80,10 +80,19 @@ def utc_stamp():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def source_url(source):
+    from .panel import TABLES
+    if source in TABLES:
+        return TABLES[source].url
+    if source == "oecd":
+        return OECD_URL
+    if source == "apra":
+        return APRA_URL
+    raise ValueError("Unsupported source")
+
+
 def download(source: str, timeout: float = 20) -> Artifact:
-    url, accept = (OECD_URL, "text/csv") if source == "oecd" else (APRA_URL, "*/*")
-    if source not in {"oecd", "apra"}:
-        raise ValueError("Unsupported source")
+    url, accept = source_url(source), "*/*" if source == "apra" else "text/csv"
     for attempt in range(2):
         try:
             req = urllib.request.Request(url, headers={
@@ -111,7 +120,7 @@ def local_artifact(source: str, path) -> Artifact:
         content = stream.read(MAX_DOWNLOAD + 1)
     if len(content) > MAX_DOWNLOAD:
         raise ValueError(f"{source}: local file exceeds size cap")
-    return Artifact(source, OECD_URL if source == "oecd" else APRA_URL,
+    return Artifact(source, source_url(source),
                     utc_stamp(), "local file", content)
 
 
@@ -340,13 +349,20 @@ def revisions(records, previous):
 
 
 def assemble(artifacts, errors=(), mapping=None, previous=None, as_of=None):
+    from .panel import TABLES, compare, parse_panel
+
     as_of = as_of or datetime.now(timezone.utc).date().isoformat()
     records, sources = [], []
     issues = list(errors)
     for item in artifacts:
-        sources.append(item.manifest())
+        manifest = item.manifest()
+        sources.append(manifest)
         try:
-            records.extend(parse_oecd(item) if item.source == "oecd" else parse_apra(item))
+            if item.source in TABLES:
+                records.extend(parse_panel(item))
+                manifest["reviewed_canonical_sha256"] = TABLES[item.source].canonical_sha256
+            else:
+                records.extend(parse_oecd(item) if item.source == "oecd" else parse_apra(item))
         except (ValueError, KeyError, zipfile.BadZipFile) as exc:
             issues.append(str(exc))
     found = {(row["market"], row["period"]) for row in records if row["source"] == "oecd"}
@@ -361,7 +377,11 @@ def assemble(artifacts, errors=(), mapping=None, previous=None, as_of=None):
     after = native_controls(mapped)
     if before != after:
         raise ValueError("Reviewed mappings changed native value reconciliation")
+    panel = compare(mapped)
+    if panel is not None and panel["numeric_coverage_aligned"] is False:
+        issues.append("OECD panel: published numeric coverage disagrees across the pinned measures")
     return {"format_version": 1, "outcome": "partial" if issues else "complete",
+            **({"oecd_panel": panel} if panel is not None else {}),
             "issues": issues, "sources": sources, "missing_oecd_keys": missing,
             "observations": records, "comparison_view": mapped, "mapping": meta,
             "mapping_as_of": as_of, "override_audit": audit,
@@ -401,6 +421,8 @@ def render_markdown(report):
                   f"AUD {Decimal(latest['value']):,.0f} insurance revenue "
                   f"({len(apra)} validated quarters).",
                   "Definition mismatch: not OECD premiums/GDP. No splice or ratio derived."]
+    from .panel import markdown
+    lines += markdown(report.get("oecd_panel"))
     if report["issues"]:
         lines += ["", "## Coverage issues", ""] + [f"- {i}" for i in report["issues"]]
     lines += ["", "## Audit", "",
