@@ -19,6 +19,8 @@ Use `python3.12 -m venv .venv` and `./.venv/bin/python` on macOS/Linux. Omit `--
 3. **`drivers.csv`, `driver_slices.csv`:** Check the effect of withholding a family of inputs with the same regularisation and frozen train/development/final split. Positive incremental deviance means adding the family helps. Check development buckets, final regions, percentage gain, and interval before relying on a finding. The illustrative 0.5% improvement threshold is a screen, not a regulatory limit. These are variations in predictive support, not causal effects. No defended exchangeability blocks, usable quote/valuation chronology, or household identifiers exist in the release; placebo and chronological tests are not counted as passed.
 4. **`indication_by_region.csv`:** Immutable baseline fitted claim-cost indication on the final paired cohort (before judgement). Amounts are source units, not AUD or a customer premium. Claims development, pricing trend, retention, business loads, uncertainty beyond the indicated scope, and regulatory approval are outside this pilot.
 
+For direct-vs-composed loss-cost validation on one matched holdout, use the [paired pure-premium benchmark](retail-paired-pricing.md).
+
 ## Check whether frequency drivers survive severity selection
 
 Run this against an existing completed baseline and the same data directory; **do not rerun the baseline first**. The audit checks the baseline manifest, exact pinned sources and split contract, then reconciles the reconstructed split totals. It writes to a new folder and leaves prior outputs alone.

@@ -39,3 +39,27 @@ The half-life rule was better in all three *inner* cutoffs, but too small to swi
 - [Meyers and Shi](https://www.casact.org/sites/default/files/database/forum_11sumforum_meyers-shi.pdf) motivates forecast-holdout calibration checks with the original public CAS lower triangles. [Taylor and McGuire, 2009](https://doi.org/10.66573/001c.142039) motivates later dynamic parameter updating; their example is private insurer data and listed supplements are figures, so it does not substitute for a public holdout. [Creedon et al., 2025](https://doi.org/10.1017/S1357321725100275) explains inflation diagnosis. Reconcile a persistent movement across calendar diagonals, accident cohorts, and ages with operational experience (claims handling, reporting changes, inflation) before changing rules. Calendar = accident year + age − 1, so all three unrestricted trends cannot be identified separately by triangle data. Where possible use dated external inputs, restrained models and fixed perturbation scenarios. The selector does not retrospectively remove outliers, fit calendar effects or assert a causal driver.
 
 These data files are research inputs, not redistributed in the repo. Forecast skill and any selection gate are tested using matching methods, dates, exposure and actual cash; do not convert research study outcomes into leaderboard claims or unreviewed production assumptions.
+
+## Review and select individual development links
+
+The separate CLI below is for an actuary to review the research recommendation, replace specific age-to-age links and measure the effect. It does not change the assumption selector, CL/BF/PCE scorecards, or the legacy ELR/tail workflow.
+
+```powershell
+py -m general_insurance.reserving_assumptions.selection --input .\comauto_pos_98-07.csv --out .\runs\reserving
+```
+
+Omit `--input` to download the pinned source. `--cutoff` accepts 2004–2007 (default 2007). Open `REPORT.md`, `factor_review.csv` and `research_evidence.csv` in the printed run folder. The factor file gives the calculated estimate, closing periods included, weighted numerator and denominator, and why any unsupported link was excluded. The tool uses the exact research rule at the cutoff as its source indication (full history when its improvement checks do not warrant switching).
+
+1. Copy `link_judgement_template.csv` outside the immutable run. Preserve its header, then add one line per factor choice. Use an exact numeric `entity` (GRCODE) or `*` to apply the same level to every eligible entity at that opening age. `opening_age=2` means age 2→3. Use a level such as `1.34`, **not** `34` or `34%`. A positive factor below one can imply signed cash decreases and is not clipped.
+2. Paste the exact `factor_set_sha256` from that run's `factor_review.csv` or manifest. Supply a non-personal decision ID, reason, evidence reference, reviewer role and dates. The effective date must equal the selected valuation year end. The evidence date must be on or before the decision date, which must be on or before that cutoff. Accepted entries need an evidence reference; expired, overlapping, stale-fingerprint and unsupported scopes fail. Use a reviewer role such as `actuary` or `reviewer` rather than a name.
+3. An entry marked `proposed` is saved but has no effect. `accepted` records a local role-based attestation; it is not an authenticated identity, proof that the historical approval took place, or regulatory sign-off. Keep the review records local.
+
+```powershell
+py -m general_insurance.reserving_assumptions.selection --input .\comauto_pos_98-07.csv --out .\runs\reserving --judgements .\review-local.csv
+```
+
+Each run is immutable and reconciles on identical eligible origin rows. `origin_bridge.csv` shows opening paid, original and selected projected paid balances, cash through the applicable horizon and the difference. For multiple chosen links, `link_impact.csv` attributes effects in ascending age order; an interaction belongs to the later step. The portfolio bridge adds each target separately; next year's cash is part of age-7 future cash and must not be added to it. No fresh fit, unsupported-origin promotion, future scoring, BF prior, post-age-7 tail, discounting or implied production reserve. Rerun without the judgement file to recover the unchanged indication; rerun with an edited copy to produce a new immutable pack.
+
+**Reproduced example on the pinned CAS commercial-auto file.** This is a retrospective sensitivity, not a historical approval. For GRCODE 1767 at 2007-12-31, select 1.34 instead of 1.3012778512 for age 2→3 and 1.17 instead of 1.1468999858 for age 3→4; a proposed age 4→5 change remains unapplied. The 659 matched next-year origin rows (2 affected) moved from 863,659.87 to 872,407.56, an unrounded impact of +8,747.70 when displayed to cents. The 648 matched age-7 origin rows (3 affected) moved from 1,994,905.11 to 2,021,088.85, an impact of +26,183.74. Figures are in source monetary units (USD, input scale not verified). The example measures the sensitivity of a published triangle, not whether the human selection is more accurate. Amounts are calculated before display rounding.
+
+To independently check the real-source selection, set `GI_RESERVING_REAL_CSV` to the unchanged CSV and run `py -m unittest discover -s tests -p "test_reserving_factor_selection.py"`.

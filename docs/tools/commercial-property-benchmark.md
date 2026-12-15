@@ -39,3 +39,5 @@ Bias = (predicted − actual) / actual. **The 2009 choice did not repeat in 2010
 - `manifest.json`: source hash, method, weights, frozen year assignments and output hashes.
 
 Fed into a later tool, a current book needs its own exposure, terms, maturity and frequency/severity history plus a separately verified trend and large-loss assumption. This sample is property, not a substitute for Australian casualty, and no causal, calibration or Kaggle success is implied.
+
+For a separate author-dataset comparison with a new test year, see the [paired 2011 benchmark](commercial-property-2011.md).
