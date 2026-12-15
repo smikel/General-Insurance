@@ -91,6 +91,8 @@ PCE discloses signed case proxy cells without clipping. Factor selection exclude
 
 PCE had higher point-estimate WAPE on these folds, with next-year paired bands including zero on three of four cutoffs. This is a benchmark result on selected US commercial-auto rows, not a general conclusion about Australian case-based reserving.
 
+A separate [next-year PCE review](reserving-pce-next-year.md) uses private passenger auto and workers’ compensation, scores ages 1–9, and checks the case proxy against a paid CL control fitted on the same peer transitions. It leaves this commercial-auto benchmark unchanged.
+
 ### Next data eligibility and sequence
 
 1. **PPCI:** requires a reliable reported/incurred-count development triangle joined to contemporaneous incremental paid cash with aligned origin, valuation, line, expense/reinsurance basis and currency. Fit count development separately; include true nil-cost claims according to the selected population, distinguish reopened or duplicate records, and audit suppressed, unavailable and structurally zero cells. Do not divide by settled counts or infer counts from paid dollars.
