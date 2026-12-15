@@ -39,5 +39,6 @@ A new PowerShell window needs the `$py` assignment again. On macOS or Linux use 
 | [Planning](planning.md) | Reported history and underwriting movements, plus optional scenario impacts. | One SEC filing; no member-level data, forecast or capital opinion. |
 | [General insurance capital](capital-apra.md) | Reconciled APRA capital base and PCA coverage, quarterly movements and separate loss sensitivity. | Level 1 non-branch insurers only, not PCR, group capital or a compliance assessment. |
 | [Worldwide statistics](statistics.md) | Original source hashes, published vs reviewed values, validation and revision bridge. | Initial OECD coverage is not worldwide. APRA discrete-quarter revenue is a separate series. |
+| [Insurance CPI](insurance-cpi.md) | Source-traceable monthly indexes, changes and separate ABS contributions. | Three unlike baskets, not directly comparable premiums. |
 
 Reproduce a baseline first, inspect exclusions, then apply one explicitly approved judgement to a new selection. The original indication must remain unchanged. Raw source data and generated results stay outside Git. See the [Kaggle evidence requirements](benchmark-policy.md) before comparing a score. [Porto Seguro CSV checker and local scorer](kaggle-porto.md) have no access to official private test labels.

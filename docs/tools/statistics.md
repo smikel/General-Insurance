@@ -17,6 +17,8 @@ py -m general_insurance.statistics --apra --out .\stats-run-apra
 
 Replace the download with a local copy of the pinned APRA workbook using --apra-xlsx .\september-2026.xlsx. To run completely offline from previously saved raw files, pass both --oecd-csv .\stats-run-apra\raw-oecd.csv and --apra-xlsx .\stats-run-apra\raw-apra.xlsx. Use python or python3 instead of py if that is your launcher. Nothing is written back to the sources.
 
+For price movements instead of premium volumes, run the separate [insurance CPI workflow](insurance-cpi.md). It keeps US motor, US renters-priced contents and the broad Australian insurance basket distinct.
+
 ## Compare OECD reporting jurisdictions and premiums per resident
 
 ~~~powershell
