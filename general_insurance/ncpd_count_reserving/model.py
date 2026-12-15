@@ -37,8 +37,8 @@ def cumulative(visible):
     return result
 
 
-def fit_factors(cum, endpoint):
-    selected = {"paid": {}, "reports": {}}
+def fit_factors(cum, endpoint, *, measures=("paid", "reports")):
+    selected = {measure: {} for measure in measures}
     audit = []
     for measure in selected:
         for age in range(1, endpoint):
