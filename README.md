@@ -11,6 +11,22 @@ Build an open, reproducible collection of tools for general insurance actuarial 
 | Reserving | Paid/incurred triangles, exposure and data-quality controls, chain ladder, Bornhuetter–Ferguson and alternatives, tail factors, calendar effects, stochastic uncertainty and backtesting. | Triangle validation and a reproducible comparison of reserving methods, diagnostics, ultimate estimates and uncertainty. |
 | Worldwide industry statistics | Start with publicly documented national and international sources; compare scope, reporting basis, currency, inflation, consolidation, vintage and availability by line. | A source register and repeatable extraction into a normalised country × period × line × metric dataset, preserving original units and observations alongside derived comparisons. |
 
+## Proposed first release
+
+Build for an actuary reviewing and testing methods locally, not for automated quotes, filed rates, or booked reserves. **First candidate: retail motor technical pricing.** Validate a public exposure and claims extract, estimate expected claim cost per vehicle-year with a transparent baseline, compare one challenger if the data support it, and export an auditable results table. Technical claims cost is separate from expenses, profit loads, demand, and the final charged premium. No implementation starts until the research is reviewed.
+
+Default delivery: **one local Python command**, a versioned configuration, CSV inputs and outputs, and an Excel-readable results pack. Prove the workflow before building a web app or Excel add-in. Use Australia for the first operating example, keep jurisdiction assumptions configurable, and retain worldwide scope for industry statistics. Non-Australian public data can validate a method, not establish Australian rates.
+
+## Decisions to confirm
+
+| Decision | Proposed default |
+|---|---|
+| First working tool | Retail motor technical pricing. Prioritise reserving instead if estimating unpaid claims at a valuation date is the more immediate need. |
+| Primary interface | Local Python with Excel-readable results, rather than making Excel or a web interface the calculation engine. |
+| Kaggle target | Set a strong named result on the same competition, metric and board as the comparison target before fitting. Aim for the best comparable result as a stretch. Report when official scoring is unavailable; a historical score or local validation is not a new leaderboard position. Confirm if beating the best verified submission is a hard requirement. |
+
+Do not use a leaderboard to replace a technical pricing baseline, independently tested calibration, or validation on later data. If a public data set has no suitable dates, label that run a grouped holdout; do not claim out-of-time performance from it. For a first reserving release, estimate unpaid claims (including IBNR where supported), with diagnostics and uncertainty at an explicit valuation date, not an automatically carried reserve. Choose an explicit code licence before promising reuse rights; continue to keep restricted data out of this public repository.
+
 ## Research before implementation
 
 1. Review original actuarial papers, professional standards and regulator guidance, and relevant consultancy reports. Do not treat consultant exhibits as reusable data unless licensed and documented.
