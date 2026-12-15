@@ -162,3 +162,22 @@ The French example has **no evaluation date**. Its holdout is not the Noll
 replication cohort, newer market evidence, or a Kaggle score. The separate
 [paper reproduction](../research/retail-noll-frequency-reproduction.md) remains
 available and unchanged.
+
+## Verified example results
+
+The notebook and CLI agreed on the same freeze ID, candidate validation
+scores and selected-only holdout after executing on a reproducible
+25,000-policy uniform sample of the original OpenML ARFF (NumPy RNG seed
+20261215; sample without replacement, retaining source order).
+The split had 14,993 training, 4,922 validation and 5,085 holdout policies.
+With the screening settings above, common validation Poisson deviance was
+0.649001 constant, 0.628805 GLM, 0.625250 GAM, 0.611295 GBM, 0.617862
+XGBoost, 0.630603 EBM and 0.628487 NN. The selected GBM's frozen holdout had
+248 observed claims versus 278.95 expected (actual/expected 0.8891) and
+weighted deviance 0.567805. This illustrates why validation model order does
+not guarantee portfolio-level calibration on another cohort. No model,
+outcome definitions or settings were changed after the holdout was opened.
+The full original input was separately run through the default constant–GLM
+notebook; its selected GLM scored 0.608614 with 1.01224 actual/expected on
+135,966 held-out policies. Both are retrospective, undated benchmarks, not
+calendar or leaderboard validation.
