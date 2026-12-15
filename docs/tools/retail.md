@@ -52,3 +52,7 @@ Copy `judgement_template.csv` to a local file and fill it in Excel or a text edi
 Use the scenario dates that match the review. The public claim files do not supply valuation dates; the scenario date is not evidence of fitted historical trend. `judgement_review.csv` records decisions; `judgement_bridge.csv` shows the trend and credibility impact, residual and portfolio-weighted result on the same holdout cohort. Local judgement evidence should not contain personal or insurer-confidential records. The checksums detect accidental changes; they are not signatures or access controls.
 
 Run logic tests with `python -m unittest discover -s tests -p "test_retail*.py"`. The unit cases do not substitute for running the pinned source benchmark.
+
+## Published-model reproduction
+
+The [Noll frequency replication guide](../research/retail-noll-frequency-reproduction.md) uses the historical paper split and scale. It is separate from this workflow’s held-out audit and from Kaggle.
