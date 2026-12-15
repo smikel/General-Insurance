@@ -161,3 +161,5 @@ not in the pinned December 2024 release. Freeze the forecast rule before
 examining those outcomes, preserve the input vintage, and check historical
 revisions separately. A fresh aggregate cohort still would not validate
 individual policy rates.
+
+For an independent observed-age check on these fixed test cells, run the [public liability maturity audit](ncpd-liability-maturity.md). It keeps the original risk exposure and separates additional paid and case movement without fitting a model.

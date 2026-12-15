@@ -131,7 +131,8 @@ def aggregate(rows, role):
     return cells, audit
 
 
-def load(path, role):
+def load(path, role, *, summarise=aggregate):
+    """Give a reducer the original hash- and header-checked APRA rows."""
     from openpyxl import load_workbook
     _, digest, stem, size = SOURCES[role]
     with path.open("rb") as stream:
@@ -145,7 +146,7 @@ def load(path, role):
             rows = book[stem].iter_rows(max_col=len(NAMED[role]), values_only=True)
             if next(rows) != NAMED[role]:
                 raise ValueError(f"Wrong {role} workbook header")
-            return aggregate(rows, role)
+            return summarise(rows, role)
         finally:
             book.close()
 
