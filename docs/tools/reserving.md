@@ -101,4 +101,4 @@ A separate [next-year PCE review](reserving-pce-next-year.md) uses private passe
 
 The separate [historical ACT CTP PPCF test](reserving-ppcf-taylor.md) compares actually published annual finalisations and paid cash against the same paid CL factor engine. Its latest held-out cash favoured CL; the tool shows the count and cash-per-finalisation forecast errors separately.
 
-The independent [Australian motor PPCI benchmark](reserving-ppci-taylor.md) compares actual notifications and paid cash across nine fixed annual tests, with a separate 1995 holdout and an auditable count-vs-cash forecast-error bridge.
+The independent [Australian motor PPCI benchmark](reserving-ppci-taylor.md) compares actual notifications and paid cash across nine fixed annual tests, with a separate 1995 holdout and an auditable count-vs-cash forecast-error bridge. The [calendar-adjustment benchmark](reserving-calendar-detrend.md) then compares the same fixed cash-intensity adjustment for both methods on two separately published motor portfolios, including matched nominal forecasts.
