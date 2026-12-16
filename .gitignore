@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+data/
+runs/
+*.arff
+*.sqlite*
+.env
+.env.*
+kaggle.json

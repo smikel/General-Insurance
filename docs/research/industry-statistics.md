@@ -46,6 +46,42 @@ curl -fsSL -H 'Accept: text/csv' 'https://sdmx.oecd.org/public/rest/data/OECD.DA
 
 There are ownership/business/risk dimensions even if not used as key filters in the query. Select explicit codes, e.g. UND_T all undertakings and DINS direct business, not all records. USA 2025 gross direct (all undertakings, all contracts, risk location not applicable) was USD 2,515,106 **million** (UNIT_MULT = 6); direct claims were blank on this scope even with status flags present. USA claims across total business were USD 1,935,499 million and cannot fill that blank. The OECD measure populations are not established as comparable to U.S. statutory P&C, and the significant divergence from the NAIC published US figure must not be presented as a reconciliation error to correct with a multiplier.
 
+### Direct non-life paid claims and written premium growth
+
+Use `--oecd-claims` for the reviewed national-currency extract, not the
+experimental US-dollar query above. The official [OECD underwriting
+flow](https://data-explorer.oecd.org/vis?df%5Bag%5D=OECD.DAF.CM&df%5Bid%5D=DSD_INS%40DF_UNDERWRITING&lc=en)
+labels `CLM` gross claims payments and `GRS` gross written premiums. The
+implemented selector fixes annual `A`, national currency `XDC`,
+`UNIT_MULT=6` (values already in millions), `UND_T` all undertakings,
+`NLIFE` non-life, `DINS` direct business, and risk location unspecified.
+Contract type is `_T` all contracts for `GRS`, unspecified `_Z` for
+`CLM`. Retain both definitions; the tool calculates each series' movement
+on its own bases instead of making a claims-to-premium ratio.
+The underlying reporting jurisdiction is not translated to location of risk,
+and domestic-only or total-business fallbacks are not inferred.
+
+The [2025 reference-year chapter and Figure 2.3](https://www.oecd.org/en/publications/global-insurance-market-trends-2026_c8be6585-en/full-report/component-4.html)
+are a methodology reference, not a second values source. The chapter's
+percentages can use a different sample or adjusted basis; the loader
+computes nominal movements directly from the selected original series.
+[Annex B](https://www.oecd.org/en/publications/global-insurance-market-trends-2026_c8be6585-en/full-report/component-11.html)
+interprets annual labels for Australia as 12 months ending June and Japan
+as 12 months ending March of the following year. Those are comparison
+conventions, not individual insurer filing dates; the other selected
+reporting jurisdictions use calendar years. Country reporting may differ
+in inclusion of international branches, health and composites. Do not
+rank or aggregate the growth differences or compare fiscal and calendar
+periods as if they ended together.
+
+The reviewed table has **20 paid-claims rows and 24 premium rows**.
+No ratio substitutes missing claims, and the OECD's supervisor-reported
+combined ratios in Figure 2.4 vary in formula and perimeter by jurisdiction.
+APRA's workbook Information sheet describes local AASB 17 accounting and
+discrete quarterly flows for all operations of authorised insurers.
+Renaming a series or lining up dates cannot reconcile those bases,
+and no APRA claims-paid counterpart was validated in this slice.
+
 ### Australia: APRA modern aggregate workbook control
 
 Download the modern aggregate XLSX linked above, verify ZIP/XLSX signature, and parse the **Database** sheet read-only, without locking it to row order. Observed file: **1,882,341 bytes**, SHA-256 **856fc9616e9a91d4638dfdb07ee10e9931b27576c19f2d0d9e494261548d0dce**, 32,004 rows including header. Checked row:
